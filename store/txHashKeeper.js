@@ -4,12 +4,17 @@ import { eventsType } from '@/constants/index.js'
 import { createChainIdState, parseNote } from '@/utils/index.js'
 
 /**
- * web3 v4 with STR number format returns receipt.status as '0'|'1'
- * (and sometimes boolean/number). Older code expected hex '0x0'|'0x1'.
+ * web3 v4 with STR number format returns receipt.status as '0'|'1'; raw wallet
+ * JSON-RPC returns '0x0'|'0x1' (and some paths boolean/number/BigInt).
  */
 function receiptToTxStatus(status) {
   const failed =
-    status === false || status === 0 || status === '0' || status === '0x0' || status === '0x00'
+    status === false ||
+    status === 0 ||
+    status === 0n ||
+    status === '0' ||
+    status === '0x0' ||
+    status === '0x00'
   return failed ? txStatus.fail : txStatus.success
 }
 
@@ -280,28 +285,40 @@ export const actions = {
       throw new Error(`Method checkPendingSpeedUpTx has error ${err.message}`)
     }
   },
-  async runTxWatcher({ commit, dispatch }, { storeType = 'txs', txHash, netId, isSaving = true }) {
-    console.log('runTxWatcher storeType txHash, netId', storeType, txHash, netId)
+  /**
+   * Resolves to txStatus.success / txStatus.fail from the mined receipt, or null
+   * when the outcome is unknown (not confirmed in time). Unknown must not be
+   * reported as failed: the tx keeps `waitingForReciept` and is re-checked by
+   * checkPendingTransaction on the next load.
+   */
+  async runTxWatcher({ commit }, { storeType = 'txs', txHash, netId, isSaving = true }) {
+    let receipt
     try {
-      let { status, blockNumber } = await this.$provider.waitForTxReceipt({ txHash })
-      status = receiptToTxStatus(status)
+      receipt = await this.$provider.waitForTxReceipt({ txHash })
+    } catch (e) {
+      console.warn('runTxWatcher: status unknown', e.message)
+      return null
+    }
 
-      if (isSaving) {
+    const status = receiptToTxStatus(receipt.status)
+
+    if (isSaving) {
+      try {
         commit('CHANGE_TX_STATUS', {
           storeType,
           txHash,
           // waitForTxReceipt already returns a Number; do not hexToNumber it.
-          blockNumber: Number(blockNumber),
+          blockNumber: Number(receipt.blockNumber),
           status,
           netId
         })
+      } catch (e) {
+        // Bookkeeping only — the on-chain result above is what we report.
+        console.error('runTxWatcher: could not update tx history', e)
       }
-
-      return status === txStatus.success
-    } catch (e) {
-      console.error('runTxWatcher', e)
-      return false
     }
+
+    return status
   },
   async runTxWatcherWithNotifications(
     { dispatch },
@@ -319,8 +336,21 @@ export const actions = {
         },
         { root: true }
       )
-      const success = await dispatch('runTxWatcher', { storeType, txHash, netId, isSaving })
-      if (success) {
+      const status = await dispatch('runTxWatcher', { storeType, txHash, netId, isSaving })
+      const success = status === txStatus.success
+      if (status === null) {
+        dispatch(
+          'notice/updateNotice',
+          {
+            id: noticeId,
+            notice: {
+              title: 'transactionStatusUnknown',
+              type: 'warning'
+            }
+          },
+          { root: true }
+        )
+      } else if (success) {
         dispatch(
           'notice/updateNotice',
           {

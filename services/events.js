@@ -22,6 +22,10 @@ class EventService {
 
     this.isNative = nativeCurrency === this.currency
     this.hasCache = this.isNative && (Number(this.netId) === 1 || Number(this.netId) === 56)
+
+    // One sync per event type at a time: compliance, withdraw, tx history and
+    // statistics all call updateEvents and would otherwise each page the Graph.
+    this.pendingUpdates = new Map()
   }
 
   getInstanceName(type) {
@@ -41,7 +45,18 @@ class EventService {
     }
     return cachedEvents
   }
-  async updateEvents(type, cachedEvents) {
+  updateEvents(type, cachedEvents) {
+    const key = this.getInstanceName(type)
+    if (this.pendingUpdates.has(key)) {
+      return this.pendingUpdates.get(key)
+    }
+    const update = this.syncEvents(type, cachedEvents).finally(() => {
+      this.pendingUpdates.delete(key)
+    })
+    this.pendingUpdates.set(key, update)
+    return update
+  }
+  async syncEvents(type, cachedEvents) {
     const { deployedBlock } = networkConfig[`netId${this.netId}`]
 
     const savedEvents = cachedEvents || (await this.getEvents(type))
@@ -64,9 +79,20 @@ class EventService {
       return Number(a.blockNumber) - Number(b.blockNumber)
     })
 
+    if (!allEvents.length) {
+      return { events: [], lastBlock: savedEvents?.lastBlock || fromBlock - 1 }
+    }
+
     const lastBlock = allEvents[allEvents.length - 1].blockNumber
 
-    this.saveEvents({ events: allEvents, lastBlock, type })
+    // Events already in IndexedDB don't need rewriting: re-putting ~75k events on
+    // every sync cost tens of seconds per lookup. A set from the bundled cache
+    // (or nothing) is written in full once.
+    const eventsToSave = savedEvents?.fromDB ? newEvents?.events || [] : allEvents
+
+    // Await so the next lookup reads the fresh set from IndexedDB instead of
+    // re-downloading the bundled cache and re-paging the Graph.
+    await this.saveEvents({ events: eventsToSave, lastBlock, type })
 
     return {
       events: allEvents,
@@ -94,7 +120,9 @@ class EventService {
       }
     }
 
-    const freshEvents = await this.updateEvents(type)
+    // Reuse what was just loaded — getEvents may have downloaded and parsed the
+    // bundled multi-MB cache, which updateEvents would otherwise do again.
+    const freshEvents = await this.updateEvents(type, savedEvents)
     event = freshEvents && freshEvents?.events.find((event) => event[eventName] === eventToFind)
 
     return event
@@ -122,9 +150,14 @@ class EventService {
       if (module) {
         const events = JSON.parse(module)
 
+        // Withdrawal caches are written newest-first (scripts/updateEvents.js),
+        // so the last element is the *oldest* event. Using it as lastBlock made
+        // every lookup re-fetch all withdrawals since 2019 from the Graph.
+        const lastBlock = events.reduce((max, e) => Math.max(max, Number(e.blockNumber) || 0), 0)
+
         return {
           events,
-          lastBlock: events[events.length - 1].blockNumber
+          lastBlock
         }
       }
 
@@ -155,7 +188,8 @@ class EventService {
 
       return {
         events: savedEvents,
-        lastBlock: event.blockNumber
+        lastBlock: event.blockNumber,
+        fromDB: true
       }
     } catch (err) {
       return undefined
@@ -339,7 +373,9 @@ class EventService {
     try {
       // ToDo think about undefined
       const graphEvents = await this.getEventsFromGraph({ fromBlock, methodName: graphMethod })
-      const lastSyncBlock = fromBlock > graphEvents?.lastBlock ? fromBlock : graphEvents?.lastBlock
+      // Graph returns '' / undefined when unavailable; never let that become the
+      // RPC fromBlock (an undefined fromBlock only scans the latest block).
+      const lastSyncBlock = Math.max(Number(fromBlock), Number(graphEvents?.lastBlock) || 0)
       const rpcEvents = await this.getEventsFromRpc({ fromBlock: lastSyncBlock, type })
 
       const allEvents = [].concat(graphEvents?.events || [], rpcEvents || [])

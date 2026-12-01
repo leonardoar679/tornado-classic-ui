@@ -276,6 +276,7 @@
   "relayerError": "Selected relayer could not sent your tx. Please try again or choose a different relayer in settings.",
   "relayerIsNotResponding": "Relayer не отвечает. Повторите попытку или смените Relayer в настройках.",
   "transactionFailed": "Транзакция не выполнилась",
+  "transactionStatusUnknown": "Не удалось пока подтвердить статус транзакции. Проверьте его в обозревателе блоков, прежде чем повторять.",
   "none": "нет",
   "queued": "В очереди",
   "proposal": {

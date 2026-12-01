@@ -56,9 +56,37 @@ class Web3ProviderService {
     this.config = { id: Number(id) }
   }
 
-  async waitForTxReceipt({ txHash }, interval = 3000, maxAttempts = 100) {
-    for (let attempt = 0; attempt < maxAttempts; attempt++) {
-      const receipt = await this.web3.eth.getTransactionReceipt(txHash)
+  // Receipt from the connected wallet's own node (raw JSON-RPC: hex status/blockNumber).
+  async getReceiptFromWallet(txHash) {
+    if (!this.provider) {
+      return null
+    }
+    try {
+      return await this.sendRequest({ method: 'eth_getTransactionReceipt', params: [txHash] })
+    } catch {
+      return null
+    }
+  }
+
+  /**
+   * Polls until the transaction is mined. RPC errors (rate limits, network blips)
+   * must not end the wait: a single 429 used to surface as "Transaction failed"
+   * for transactions that succeeded. On errors the wallet's node is asked instead.
+   * Throws only when no receipt is seen before `timeout` — i.e. status unknown.
+   */
+  async waitForTxReceipt({ txHash }, interval = 3000, timeout = 30 * 60 * 1000) {
+    const deadline = Date.now() + timeout
+    let lastError = null
+
+    while (Date.now() < deadline) {
+      let receipt
+      try {
+        receipt = await this.web3.eth.getTransactionReceipt(txHash)
+      } catch (err) {
+        lastError = err
+        console.warn('waitForTxReceipt: RPC error, retrying', err?.message)
+        receipt = await this.getReceiptFromWallet(txHash)
+      }
 
       if (receipt) {
         return {
@@ -71,7 +99,8 @@ class Web3ProviderService {
     }
 
     throw new Error(
-      `Transaction ${txHash} was not mined within ${Math.round((maxAttempts * interval) / 1000)}s`
+      `Transaction ${txHash} was not confirmed within ${Math.round(timeout / 60000)} min` +
+        (lastError ? ` (last RPC error: ${lastError.message})` : '')
     )
   }
 }

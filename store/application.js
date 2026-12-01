@@ -840,13 +840,12 @@ const actions = {
         throw new Error(this.app.i18n.t('thereIsNoRelatedDeposit'))
       }
 
-      const { tree, root } = await dispatch('buildTree', parsedNote)
-
-      const isSpent = await dispatch('checkSpentEventFromNullifier', parsedNote)
-
-      if (isSpent) {
+      // loadDepositEvent already ran the (withdrawal-events based) spent check
+      if (depositEvent.isSpent) {
         throw new Error(this.app.i18n.t('noteHasBeenSpent'))
       }
+
+      const { tree, root } = await dispatch('buildTree', parsedNote)
 
       const leafIndex = tree.indexOf(parsedNote.commitmentHex)
       if (leafIndex < 0) {

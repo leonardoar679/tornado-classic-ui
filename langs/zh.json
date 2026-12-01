@@ -276,6 +276,7 @@
   "relayerError": "选定的中继器无法发送您的交易。 请重试或在设置中选择其他中继器。",
   "relayerIsNotResponding": "此中继者无法处理您的请求，请重试或在设置中更换一个中继者",
   "transactionFailed": "交易失败",
+  "transactionStatusUnknown": "暂时无法确认交易状态。请先在区块浏览器中查看，再决定是否重试。",
   "none": "无",
   "queued": "正在排队",
   "proposal": {

@@ -276,6 +276,7 @@
   "relayerError": "Seçilen aktarıcı tx'inizi gönderemedi. Lütfen tekrar deneyin veya ayarlarda farklı bir aktarıcı seçin.",
   "relayerIsNotResponding": "Relayer yanıt vermiyor. Lütfen tekrar deneyin veya ayarlarda farklı bir relayer seçin.",
   "transactionFailed": "İşlem başarısız",
+  "transactionStatusUnknown": "İşlem durumu henüz doğrulanamadı. Tekrar denemeden önce blok gezgininde kontrol edin.",
   "none": "Yok",
   "queued": "Sıraya alındı",
   "proposal": {
