@@ -17,6 +17,18 @@
   &.is-pinned {
     align-items: flex-start;
   }
+
+  // ModalHost fades via a class toggle rather than <Transition> (see ModalHost.vue)
+  &.modal-host {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 150ms ease-out;
+
+    &.is-shown {
+      opacity: 1;
+      pointer-events: auto;
+    }
+  }
 }
 
 .modal-fade-enter-active,

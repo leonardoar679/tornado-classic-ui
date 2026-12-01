@@ -1,13 +1,11 @@
 <template>
   <Teleport to="body">
-    <Transition name="modal-fade">
-      <div v-if="isActive" class="modal is-active" :class="customClass">
-        <div class="modal-background" @click="tryCancel('outside')" />
-        <div class="animation-content" :style="contentStyle">
-          <component :is="component" v-bind="componentProps" v-on="allListeners" />
-        </div>
+    <div class="modal is-active modal-host" :class="[customClass, { 'is-shown': isShown }]">
+      <div class="modal-background" @click="tryCancel('outside')" />
+      <div class="animation-content" :style="contentStyle">
+        <component :is="component" v-bind="componentProps" v-on="allListeners" />
       </div>
-    </Transition>
+    </div>
   </Teleport>
 </template>
 
@@ -16,6 +14,11 @@
  * Host for programmatically opened modals (replacement for Buefy's ModalProgrammatic).
  * The wrapped component can close itself by emitting `close` or calling
  * `this.$parent.close()` — both conventions this codebase uses.
+ *
+ * Do not wrap the content in <Transition>: in Vue 3 it is backed by the stateful
+ * BaseTransition component, which would become the child's `$parent` and break
+ * `this.$parent.close()`. The fade is done with the `is-shown` class instead;
+ * mountHost() unmounts the host 200ms after `close`, after the fade-out.
  */
 export default {
   name: 'ModalHost',
@@ -30,7 +33,7 @@ export default {
   },
   emits: ['close'],
   data() {
-    return { isActive: false }
+    return { isShown: false, isClosing: false }
   },
   computed: {
     contentStyle() {
@@ -41,9 +44,16 @@ export default {
     }
   },
   mounted() {
-    this.isActive = true
     document.documentElement.classList.add('is-clipped')
     document.addEventListener('keydown', this.onKeydown)
+    // Wait a frame so the initial transparent state is painted, then fade in.
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        if (!this.isClosing) {
+          this.isShown = true
+        }
+      })
+    })
   },
   beforeUnmount() {
     document.documentElement.classList.remove('is-clipped')
@@ -51,7 +61,11 @@ export default {
   },
   methods: {
     close() {
-      this.isActive = false
+      if (this.isClosing) {
+        return
+      }
+      this.isClosing = true
+      this.isShown = false
       this.$emit('close')
     },
     // Buefy ModalProgrammatic used `$parent.cancel('escape')` on child close buttons.
@@ -59,10 +73,11 @@ export default {
       this.tryCancel(source || 'escape')
     },
     tryCancel(source) {
-      if (!this.canCancel) {
+      if (!this.canCancel || this.isClosing) {
         return
       }
-      this.isActive = false
+      this.isClosing = true
+      this.isShown = false
       if (typeof this.onCancel === 'function') {
         this.onCancel(source)
       }
