@@ -34,7 +34,8 @@
       </div>
       <div class="column is-7">
         <div class="box nova-actions">
-          <p class="nova-muted">Deposits, transfers and withdrawals are coming in the next update.</p>
+          <h2 class="title is-5">Deposit</h2>
+          <NovaDeposit />
         </div>
       </div>
     </div>
@@ -45,11 +46,12 @@
 import { mapActions, mapGetters, mapState } from 'vuex'
 
 import NovaAccount from '@/components/nova/NovaAccount.vue'
+import NovaDeposit from '@/components/nova/NovaDeposit.vue'
 import { ConnectButton } from '@/components/web3Connect/index.js'
 
 export default {
   name: 'NovaPage',
-  components: { NovaAccount, ConnectButton },
+  components: { NovaAccount, NovaDeposit, ConnectButton },
   computed: {
     ...mapState('metamask', ['ethAccount']),
     ...mapState('nova', ['status', 'error', 'owner']),

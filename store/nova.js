@@ -7,10 +7,36 @@
  * this tab, not closing it.
  */
 import { recover } from 'web3-eth-accounts'
-import { toChecksumAddress, utf8ToHex } from 'web3-utils'
+import { fromWei, numberToHex, toChecksumAddress, utf8ToHex } from 'web3-utils'
 
-import { NOVA_SIGN_MESSAGE } from '@/services/nova/constants.js'
+import {
+  NOVA_CHAIN_ID,
+  NOVA_GAS_LIMIT_FALLBACK,
+  NOVA_L1_CHAIN_ID,
+  NOVA_L1_UNWRAPPER,
+  NOVA_POOL,
+  NOVA_SIGN_MESSAGE,
+  NOVA_WETH,
+  withGasMargin
+} from '@/services/nova/constants.js'
 import { Keypair } from '@/services/nova/keypair.js'
+
+const CHAIN_NAMES = { [NOVA_L1_CHAIN_ID]: 'Ethereum', [NOVA_CHAIN_ID]: 'Gnosis Chain' }
+const BRIDGE_POLL_MS = 60000
+const BRIDGE_POLL_FOR_MS = 90 * 60000
+let bridgePoller = null
+
+/** Explains wallet RPC refusals instead of a bare "forbidden". */
+function describeWalletError(err, chainId) {
+  const message = err?.message || String(err)
+  if (/blocked|forbidden|sanction/i.test(message)) {
+    return new Error(
+      `Your wallet's ${CHAIN_NAMES[chainId]} RPC refuses Tornado Nova transactions. ` +
+        'Change that network’s RPC in your wallet (for Gnosis Chain, e.g. https://gnosis-rpc.publicnode.com) and try again.'
+    )
+  }
+  return err instanceof Error ? err : new Error(message)
+}
 
 const SESSION_KEY = 'tornado_nova_key'
 
@@ -44,7 +70,9 @@ export const state = () => ({
   error: '',
   balance: '0', // wei, unspent notes
   noteCount: 0,
-  lastBlock: 0
+  lastBlock: 0,
+  action: null, // { type, step } while a deposit/transfer/withdrawal is being prepared
+  pendingDeposit: null // { txHash, amount, balanceBefore, since } bridged deposit not yet arrived
 })
 
 export const getters = {
@@ -71,6 +99,18 @@ export const mutations = {
     state.balance = balance
     state.noteCount = noteCount
     state.lastBlock = lastBlock
+    if (
+      state.pendingDeposit &&
+      BigInt(balance) >= BigInt(state.pendingDeposit.balanceBefore) + BigInt(state.pendingDeposit.amount)
+    ) {
+      state.pendingDeposit = null
+    }
+  },
+  SET_ACTION(state, action) {
+    state.action = action
+  },
+  SET_PENDING_DEPOSIT(state, pending) {
+    state.pendingDeposit = pending
   },
   CLEAR(state) {
     Object.assign(state, {
@@ -81,7 +121,9 @@ export const mutations = {
       error: '',
       balance: '0',
       noteCount: 0,
-      lastBlock: 0
+      lastBlock: 0,
+      action: null,
+      pendingDeposit: null
     })
   }
 }
@@ -126,7 +168,155 @@ export const actions = {
     await dispatch('refresh')
   },
 
+  /** Switches the wallet to `chainId` (via the app's network handling) or throws. */
+  async ensureWalletChain({ dispatch, rootState }, chainId) {
+    if (Number(rootState.metamask.netId) !== chainId) {
+      await dispatch('metamask/networkChangeHandler', { netId: chainId }, { root: true })
+    }
+    if (Number(rootState.metamask.netId) !== chainId) {
+      throw new Error(`Switch your wallet to ${CHAIN_NAMES[chainId]} and try again`)
+    }
+  },
+
+  /**
+   * Estimates gas through the wallet and adds the margin. A failed estimate means the
+   * transaction would fail on-chain: nothing is sent.
+   */
+  async estimateGas({ rootState }, { tx, chainId, fallback }) {
+    try {
+      const estimate = await this.$provider.sendRequest({
+        method: 'eth_estimateGas',
+        params: [{ from: rootState.metamask.ethAccount, ...tx }]
+      })
+      return withGasMargin(estimate)
+    } catch (err) {
+      const reason = describeWalletError(err, chainId)
+      if (fallback && !/revert|fail|insufficient|blocked|forbidden/i.test(err?.message || '')) {
+        return fallback
+      }
+      throw new Error(`This transaction would fail, so it was not sent: ${reason.message}`)
+    }
+  },
+
+  /** Sends through the app's transaction flow (gas prices, watcher, notices). */
+  async sendWalletTransaction({ dispatch }, { tx, chainId, gas, watcherParams }) {
+    try {
+      return await dispatch(
+        'metamask/sendTransaction',
+        { method: 'eth_sendTransaction', params: { ...tx, gas: numberToHex(gas) }, watcherParams },
+        { root: true }
+      )
+    } catch (err) {
+      throw describeWalletError(err, chainId)
+    }
+  },
+
+  /**
+   * Deposits `amount` wei into the account.
+   * @param {object} params
+   * @param {'ethereum'|'gnosis'} params.source ETH from Ethereum via the bridge, or WETH on Gnosis
+   * @param {boolean} [params.register] publicly link the wallet address to the Nova address (Ethereum only)
+   */
+  async deposit({ commit, dispatch, rootState, rootGetters, state }, { amount, source, register = false }) {
+    const keypair = session.keypair
+    if (!keypair) {
+      throw new Error('Open your Nova account first')
+    }
+    amount = BigInt(amount)
+    const chainId = source === 'gnosis' ? NOVA_CHAIN_ID : NOVA_L1_CHAIN_ID
+    const owner = rootState.metamask.ethAccount
+    const label = { amount: fromWei(amount, 'ether'), currency: 'eth' }
+    const watcherParams = {
+      title: { path: 'depositing', ...label },
+      successTitle: { path: 'depositedValue', ...label }
+    }
+    const deposit = await import('@/services/nova/deposit.js')
+
+    try {
+      commit('SET_ACTION', { type: 'deposit', step: 'network' })
+      await dispatch('ensureWalletChain', chainId)
+
+      commit('SET_ACTION', { type: 'deposit', step: 'checks' })
+      if (source === 'ethereum') {
+        if (!(await deposit.isWithinBridgeLimit(rootGetters['relayer/ethProvider'], amount))) {
+          throw new Error(
+            'The Gnosis bridge does not accept this amount right now (bridge limits). Try a smaller amount.'
+          )
+        }
+      } else {
+        const { balance, allowance } = await deposit.getGnosisWeth(owner)
+        if (balance < amount) {
+          throw new Error(`Not enough WETH on Gnosis Chain: you have ${fromWei(balance, 'ether')}`)
+        }
+        if (allowance < amount) {
+          commit('SET_ACTION', { type: 'deposit', step: 'approve' })
+          const approveTx = {
+            to: NOVA_WETH[NOVA_CHAIN_ID],
+            data: deposit.encodeWethApproval(amount),
+            value: '0x0'
+          }
+          const gas = await dispatch('estimateGas', {
+            tx: approveTx,
+            chainId,
+            fallback: NOVA_GAS_LIMIT_FALLBACK.APPROVE
+          })
+          await dispatch('sendWalletTransaction', {
+            tx: approveTx,
+            chainId,
+            gas,
+            watcherParams: { title: 'approve', successTitle: 'approved' }
+          })
+        }
+      }
+
+      commit('SET_ACTION', { type: 'deposit', step: 'proving' })
+      const { args, extData } = await deposit.buildDeposit({ keypair, amount })
+
+      const tx =
+        source === 'ethereum'
+          ? {
+              to: NOVA_L1_UNWRAPPER,
+              data: deposit.encodeEthereumDeposit({ args, extData, register, owner, keypair }),
+              value: numberToHex(amount)
+            }
+          : { to: NOVA_POOL, data: deposit.encodeTransact({ args, extData }), value: '0x0' }
+
+      commit('SET_ACTION', { type: 'deposit', step: 'confirm' })
+      const gas = await dispatch('estimateGas', {
+        tx,
+        chainId,
+        fallback: source === 'gnosis' ? NOVA_GAS_LIMIT_FALLBACK.TRANSACT : undefined
+      })
+      const balanceBefore = state.balance
+      const txHash = await dispatch('sendWalletTransaction', { tx, chainId, gas, watcherParams })
+
+      if (source === 'ethereum') {
+        commit('SET_PENDING_DEPOSIT', { txHash, amount: amount.toString(), balanceBefore, since: Date.now() })
+        dispatch('watchBridge')
+      } else {
+        await dispatch('refresh')
+      }
+      return txHash
+    } finally {
+      commit('SET_ACTION', null)
+    }
+  },
+
+  /** Refreshes every minute until a bridged deposit shows up in the balance. */
+  watchBridge({ dispatch, state }) {
+    clearInterval(bridgePoller)
+    bridgePoller = setInterval(() => {
+      const pending = state.pendingDeposit
+      if (!pending || Date.now() - pending.since > BRIDGE_POLL_FOR_MS || !session.keypair) {
+        clearInterval(bridgePoller)
+        return
+      }
+      dispatch('refresh')
+    }, BRIDGE_POLL_MS)
+  },
+
   lock({ commit }) {
+    clearInterval(bridgePoller)
     window.sessionStorage.removeItem(SESSION_KEY)
     Object.assign(session, { keypair: null, tree: null, unspent: [], commitments: [], nullifiers: new Set() })
     commit('CLEAR')

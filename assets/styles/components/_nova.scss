@@ -51,6 +51,38 @@
     opacity: 0.7;
   }
 
+  .nova-actions > .title {
+    color: $primary;
+  }
+
+  .nova-choice {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1.5rem;
+
+    label {
+      cursor: pointer;
+    }
+  }
+
+  .nova-check {
+    display: block;
+    margin-bottom: 1rem;
+    font-size: 0.875rem;
+    cursor: pointer;
+  }
+
+  .nova-info {
+    margin-bottom: 1rem;
+    padding: 0.75rem;
+    border-left: 2px solid $primary;
+    font-size: 0.875rem;
+  }
+
+  .nova-step {
+    margin-top: 0.5rem;
+  }
+
   .nova-address {
     margin: 0.5rem 0;
     padding: 0.5rem;

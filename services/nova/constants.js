@@ -30,5 +30,10 @@ export const NOVA_INPUT_COUNTS = [2, 16]
 export const NOVA_SIGN_MESSAGE =
   'Sign this message to generate your TornadoCash Nova Privacy Key. This key lets the application decrypt your balance in TornadoCash Nova.\n\nIMPORTANT: Only sign this message if you trust the application.'
 
-// Gas limits the original app used
-export const NOVA_GAS_LIMIT = { FUND: 310000, TRANSFER: 2200000, WITHDRAW: 2200000 }
+// Gas limits are estimated per transaction and raised by this margin. The original app's
+// fixed 310k for an Ethereum deposit is no longer enough (a simulated deposit reverts with
+// it), so fixed values only serve as fallbacks on Gnosis, where gas is cheap.
+export const NOVA_GAS_MARGIN_PERCENT = 125n
+export const NOVA_GAS_LIMIT_FALLBACK = { TRANSACT: 2200000n, APPROVE: 100000n }
+
+export const withGasMargin = (estimate) => (BigInt(estimate) * NOVA_GAS_MARGIN_PERCENT) / 100n
