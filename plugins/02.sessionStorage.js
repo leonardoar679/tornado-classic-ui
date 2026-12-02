@@ -41,9 +41,16 @@ const removeItem = (key) => {
   }
 }
 
+// Removes only the entries this helper created (keys are soliditySha3 hashes): the layout
+// clears it on every load when there is no note account, which must not wipe other
+// features' session data (e.g. the Nova account key).
+const OWN_KEY = /^0x[0-9a-f]{64}$/
+
 const clear = () => {
   if (isSessionStorageEnabled) {
-    window.sessionStorage.clear()
+    Object.keys(window.sessionStorage)
+      .filter((key) => OWN_KEY.test(key))
+      .forEach((key) => window.sessionStorage.removeItem(key))
   }
 }
 
