@@ -34,8 +34,16 @@
       </div>
       <div class="column is-7">
         <div class="box nova-actions">
-          <h2 class="title is-5">Deposit</h2>
-          <NovaDeposit />
+          <div class="tabs nova-tabs">
+            <ul>
+              <li v-for="tab in tabs" :key="tab.id" :class="{ 'is-active': activeTab === tab.id }">
+                <a :data-test="`nova_tab_${tab.id}`" @click="activeTab = tab.id">{{ tab.label }}</a>
+              </li>
+            </ul>
+          </div>
+          <NovaDeposit v-show="activeTab === 'deposit'" />
+          <NovaSpend v-show="activeTab === 'transfer'" type="transfer" />
+          <NovaSpend v-show="activeTab === 'withdraw'" type="withdraw" />
         </div>
       </div>
     </div>
@@ -47,17 +55,36 @@ import { mapActions, mapGetters, mapState } from 'vuex'
 
 import NovaAccount from '@/components/nova/NovaAccount.vue'
 import NovaDeposit from '@/components/nova/NovaDeposit.vue'
+import NovaSpend from '@/components/nova/NovaSpend.vue'
 import { ConnectButton } from '@/components/web3Connect/index.js'
 
 export default {
   name: 'NovaPage',
-  components: { NovaAccount, NovaDeposit, ConnectButton },
+  components: { NovaAccount, NovaDeposit, NovaSpend, ConnectButton },
+  data() {
+    return {
+      activeTab: 'deposit',
+      tabs: [
+        { id: 'deposit', label: 'Deposit' },
+        { id: 'transfer', label: 'Transfer' },
+        { id: 'withdraw', label: 'Withdraw' }
+      ]
+    }
+  },
   computed: {
     ...mapState('metamask', ['ethAccount']),
     ...mapState('nova', ['status', 'error', 'owner']),
     ...mapGetters('nova', ['isUnlocked'])
   },
   watch: {
+    isUnlocked: {
+      immediate: true,
+      handler(unlocked) {
+        if (unlocked && !this.$store.state.nova.relayers.length) {
+          this.$store.dispatch('nova/loadRelayers')
+        }
+      }
+    },
     ethAccount(account) {
       // a Nova key belongs to the wallet that signed it: switching to another account locks
       // it. A transient null (the wallet reconnecting) does not.

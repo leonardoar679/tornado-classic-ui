@@ -37,7 +37,11 @@ const ENS_RESOLVER_ABI = [
   }
 ]
 
-const subdomains = Object.values(networkConfig).map(({ ensSubdomainKey }) => ensSubdomainKey)
+// network keys from networkConfig, plus Tornado Nova relayers (Gnosis Chain pool)
+const subdomains = [
+  ...Object.values(networkConfig).map(({ ensSubdomainKey }) => ensSubdomainKey),
+  'gnosis-nova'
+]
 const emptyRecords = () => Array(20).fill('')
 
 const ENS_LOOKUP_CONCURRENCY = 6

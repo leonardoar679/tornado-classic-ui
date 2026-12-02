@@ -237,6 +237,8 @@
   "withdrawing": "Withdrawing {value}",
   "claiming": "Claiming {value}",
   "withdrawnValue": "Withdrawn {value}",
+  "novaTransferring": "Sending {value} privately",
+  "novaTransferred": "Sent {value} privately",
   "claimedValue": "Claimed {value}",
   "depositedValue": "Deposited {value}",
   "locking": "Locking",

@@ -71,8 +71,10 @@ export const state = () => ({
   balance: '0', // wei, unspent notes
   noteCount: 0,
   lastBlock: 0,
-  action: null, // { type, step } while a deposit/transfer/withdrawal is being prepared
-  pendingDeposit: null // { txHash, amount, balanceBefore, since } bridged deposit not yet arrived
+  action: null, // { type, step, detail } while a deposit/transfer/withdrawal is in progress
+  pendingDeposit: null, // { txHash, amount, balanceBefore, since } bridged deposit not yet arrived
+  relayers: [],
+  relayersLoading: false
 })
 
 export const getters = {
@@ -111,6 +113,12 @@ export const mutations = {
   },
   SET_PENDING_DEPOSIT(state, pending) {
     state.pendingDeposit = pending
+  },
+  SET_RELAYERS(state, { list, loading = false }) {
+    if (list) {
+      state.relayers = list
+    }
+    state.relayersLoading = loading
   },
   CLEAR(state) {
     Object.assign(state, {
@@ -313,6 +321,187 @@ export const actions = {
       }
       dispatch('refresh')
     }, BRIDGE_POLL_MS)
+  },
+
+  /** Healthy Nova relayers (gnosis-nova records in the relayer registry). */
+  async loadRelayers({ commit, rootGetters }) {
+    commit('SET_RELAYERS', { loading: true })
+    try {
+      const { getNovaRelayers } = await import('@/services/nova/relayer.js')
+      const relayers = await getNovaRelayers(rootGetters['relayer/ethProvider'])
+      commit('SET_RELAYERS', {
+        list: relayers.map((r) => ({
+          ...r,
+          serviceFee: { ...r.serviceFee, transfer: r.serviceFee.transfer.toString() }
+        }))
+      })
+    } catch (err) {
+      console.error('Nova relayers', err)
+      commit('SET_RELAYERS', { list: [] })
+    }
+  },
+
+  /**
+   * Fees for a transfer/withdrawal now: relayer fee (0 from the wallet) and, for Ethereum
+   * withdrawals, the bridge l1Fee.
+   */
+  async quote({ state, rootGetters }, { type, amount, toEthereum, method, relayerUrl }) {
+    const [{ getRelayerFee }, { getL1Fee }, { withPool }] = await Promise.all([
+      import('@/services/nova/relayer.js'),
+      import('@/services/nova/spend.js'),
+      import('@/services/nova/pool.js')
+    ])
+    let relayer = null
+    let fee = 0n
+    if (method === 'relayer') {
+      relayer = state.relayers.find((r) => r.url === relayerUrl) || state.relayers[0]
+      if (!relayer) {
+        throw new Error(
+          'No Nova relayer is available right now. Send it from your wallet on Gnosis Chain instead.'
+        )
+      }
+      const gasPrice = await withPool((_, web3) => web3.eth.getGasPrice())
+      fee = getRelayerFee({ relayer, type, amount: BigInt(amount), gasPrice })
+    }
+    const l1Fee =
+      type === 'withdraw' && toEthereum
+        ? getL1Fee(await rootGetters['relayer/ethProvider'].eth.getGasPrice())
+        : 0n
+    return { relayer, fee, l1Fee }
+  },
+
+  /**
+   * Shielded transfer or withdrawal.
+   * @param {object} params
+   * @param {'transfer'|'withdraw'} params.type
+   * @param {bigint} params.amount wei the recipient gets (Ethereum withdrawals: before l1Fee)
+   * @param {string} params.recipient transfer: Nova address or registered 0x address; withdraw: 0x address
+   * @param {boolean} [params.toEthereum] withdraw through the bridge to Ethereum
+   * @param {'relayer'|'wallet'} [params.method]
+   */
+  async spend({ commit, dispatch, state, rootState, rootGetters }, params) {
+    const { type, recipient, toEthereum = false, method = 'relayer', relayerUrl } = params
+    const keypair = session.keypair
+    if (!keypair) {
+      throw new Error('Open your Nova account first')
+    }
+    const amount = BigInt(params.amount)
+    const [
+      { buildSpend },
+      { relayTransaction },
+      { withPool },
+      { encodeTransact },
+      { findRegisteredKeypair }
+    ] = await Promise.all([
+      import('@/services/nova/spend.js'),
+      import('@/services/nova/relayer.js'),
+      import('@/services/nova/pool.js'),
+      import('@/services/nova/deposit.js'),
+      import('@/services/nova/registrations.js')
+    ])
+
+    try {
+      commit('SET_ACTION', { type, step: 'checks' })
+      let recipientKeypair = null
+      let recipientAddress = null
+      const value = String(recipient || '').trim()
+      if (type === 'transfer') {
+        if (/^0x[0-9a-fA-F]{128}$/.test(value)) {
+          recipientKeypair = Keypair.fromAddress(value)
+        } else if (/^0x[0-9a-fA-F]{40}$/.test(value)) {
+          recipientKeypair = await findRegisteredKeypair(value, rootGetters['relayer/ethProvider'])
+          if (!recipientKeypair) {
+            throw new Error(
+              'This Ethereum address has no Nova account registered. Ask for their Nova address.'
+            )
+          }
+        } else {
+          throw new Error('Enter a Nova address (0x + 128 characters) or a registered Ethereum address')
+        }
+      } else {
+        if (!/^0x[0-9a-fA-F]{40}$/.test(value)) {
+          throw new Error('Enter the recipient Ethereum address (0x + 40 characters)')
+        }
+        recipientAddress = toChecksumAddress(value)
+      }
+
+      const { relayer, fee, l1Fee } = await dispatch('quote', {
+        type,
+        amount,
+        toEthereum,
+        method,
+        relayerUrl
+      })
+
+      // prove against current notes and a verified tree
+      await dispatch('refresh')
+      if (state.status !== 'ready' || !session.tree) {
+        throw new Error(state.error || 'Your Nova balance could not be synced. Try again.')
+      }
+
+      commit('SET_ACTION', { type, step: 'proving' })
+      const { args, extData } = await buildSpend({
+        keypair,
+        unspent: session.unspent,
+        tree: session.tree,
+        amount,
+        fee,
+        recipientKeypair,
+        recipient: recipientAddress,
+        isL1Withdrawal: toEthereum,
+        l1Fee,
+        relayer: relayer?.rewardAddress
+      })
+
+      // the pool must accept the complete transaction before anyone sends it
+      commit('SET_ACTION', { type, step: 'simulate' })
+      try {
+        await withPool((pool) =>
+          pool.methods
+            .transact(args, extData)
+            .call({ from: rootState.metamask.ethAccount || relayer?.rewardAddress })
+        )
+      } catch (err) {
+        throw new Error(
+          `The pool would reject this transaction, so it was not sent: ${err.innerError?.message || err.message}`
+        )
+      }
+
+      const label = { amount: fromWei(amount, 'ether'), currency: 'eth' }
+      let txHash
+      if (relayer) {
+        commit('SET_ACTION', { type, step: 'relayer', detail: 'QUEUED' })
+        txHash = await relayTransaction({
+          relayer,
+          args,
+          extData,
+          onStatus: (detail) => commit('SET_ACTION', { type, step: 'relayer', detail })
+        })
+      } else {
+        commit('SET_ACTION', { type, step: 'network' })
+        await dispatch('ensureWalletChain', NOVA_CHAIN_ID)
+        const tx = { to: NOVA_POOL, data: encodeTransact({ args, extData }), value: '0x0' }
+        commit('SET_ACTION', { type, step: 'confirm' })
+        const gas = await dispatch('estimateGas', {
+          tx,
+          chainId: NOVA_CHAIN_ID,
+          fallback: NOVA_GAS_LIMIT_FALLBACK.TRANSACT
+        })
+        const watcherParams =
+          type === 'withdraw'
+            ? { title: { path: 'withdrawing', ...label }, successTitle: { path: 'withdrawnValue', ...label } }
+            : {
+                title: { path: 'novaTransferring', ...label },
+                successTitle: { path: 'novaTransferred', ...label }
+              }
+        txHash = await dispatch('sendWalletTransaction', { tx, chainId: NOVA_CHAIN_ID, gas, watcherParams })
+      }
+
+      await dispatch('refresh')
+      return { txHash, fee, l1Fee }
+    } finally {
+      commit('SET_ACTION', null)
+    }
   },
 
   lock({ commit }) {
