@@ -57,7 +57,6 @@ export default {
   },
   created() {
     this.checkRecoveryKey()
-    this.newNotify()
     this.$store.dispatch('gasPrices/setDefault')
   },
   mounted() {
@@ -99,25 +98,6 @@ export default {
         hasModalCard: true,
         width: 440
       })
-    },
-    newNotify() {
-      const hasNotify = window.localStorage.getItem('hasNotify')
-
-      if (!hasNotify) {
-        this.$store.dispatch(
-          'notice/addNotice',
-          {
-            notice: {
-              untranslatedTitle: 'New version',
-              type: 'info',
-              nova: true
-            },
-            interval: 10000
-          },
-          { root: true }
-        )
-        window.localStorage.setItem('hasNotify', true)
-      }
     },
     handleOpenModal() {
       const recoveryKey = this.$sessionStorage.getItem(this.accounts.encrypt)

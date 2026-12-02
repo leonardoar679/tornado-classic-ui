@@ -19,14 +19,6 @@
         <template #description>{{ notice.description }}</template>
       </i18n-t>
       <a
-        v-if="notice.nova"
-        href="https://nova.tornadocash.eth.link"
-        target="_blank"
-        rel="noopener noreferrer"
-      >
-        Tornado Cash Nova
-      </a>
-      <a
         v-if="notice.txHash"
         :href="txExplorerUrl(notice.txHash)"
         target="_blank"
