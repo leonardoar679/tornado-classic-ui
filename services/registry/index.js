@@ -40,6 +40,22 @@ const ENS_RESOLVER_ABI = [
 const subdomains = Object.values(networkConfig).map(({ ensSubdomainKey }) => ensSubdomainKey)
 const emptyRecords = () => Array(20).fill('')
 
+const ENS_LOOKUP_CONCURRENCY = 6
+
+/** Like Promise.all(items.map(fn)) with at most `limit` calls in flight; keeps order. */
+async function mapWithConcurrency(items, limit, fn) {
+  const results = new Array(items.length)
+  let next = 0
+  const worker = async () => {
+    while (next < items.length) {
+      const index = next++
+      results[index] = await fn(items[index], index)
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker))
+  return results
+}
+
 class RelayerRegister {
   constructor(provider) {
     this.provider = provider
@@ -213,7 +229,7 @@ class RelayerRegister {
    * only for candidates that can pass filterRelayer. This avoids binary-split
    * storms and web3's "No matching error abi" console.error spam.
    */
-  resolveSubdomainUrl = async (ensName, subdomainKey) => {
+  resolveSubdomainUrl = async (ensName, subdomainKey, attempt = 1) => {
     try {
       const parentNode = namehash.hash(ensName)
       const resolverAddress = await this.ensRegistry.methods.resolver(parentNode).call()
@@ -224,6 +240,12 @@ class RelayerRegister {
       const subdomainNode = namehash.hash(`${subdomainKey}.${ensName}`)
       return (await resolver.methods.text(subdomainNode, 'url').call()) || ''
     } catch (err) {
+      // Many lookups run in parallel and keyed RPCs rate-limit them; a failed lookup
+      // silently drops a working relayer, so retry before giving up.
+      if (attempt < 3) {
+        await new Promise((resolve) => setTimeout(resolve, 500 * attempt + Math.random() * 500))
+        return this.resolveSubdomainUrl(ensName, subdomainKey, attempt + 1)
+      }
       this._ensLookupFails = (this._ensLookupFails || 0) + 1
       this._lastEnsLookupError = formatRpcError(err)
       return ''
@@ -274,19 +296,19 @@ class RelayerRegister {
       }
     }
 
-    return Promise.all(
-      rows.map(async (row, index) => {
-        const relayer = hashed[index].relayer
-        const hasMinBalance = new BN(row.balance || 0).gte(MIN_STAKE_BALANCE)
-        const isOwner = relayer.relayerAddress === row.owner
+    // a handful of ENS lookups at a time: firing all of them at once (~140 registrations)
+    // makes keyed RPCs answer 429 and drops working relayers
+    return mapWithConcurrency(rows, ENS_LOOKUP_CONCURRENCY, async (row, index) => {
+      const relayer = hashed[index].relayer
+      const hasMinBalance = new BN(row.balance || 0).gte(MIN_STAKE_BALANCE)
+      const isOwner = relayer.relayerAddress === row.owner
 
-        if (!row.isRegistered || !hasMinBalance || !isOwner) {
-          return { ...row, records: emptyRecords() }
-        }
+      if (!row.isRegistered || !hasMinBalance || !isOwner) {
+        return { ...row, records: emptyRecords() }
+      }
 
-        return this.enrichRelayerRecords(row, relayer, ensSubdomainKey)
-      })
-    )
+      return this.enrichRelayerRecords(row, relayer, ensSubdomainKey)
+    })
   }
 
   getValidRelayers = async (relayers, ensSubdomainKey) => {
