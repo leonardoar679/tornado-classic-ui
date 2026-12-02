@@ -74,7 +74,10 @@ export const state = () => ({
   action: null, // { type, step, detail } while a deposit/transfer/withdrawal is in progress
   pendingDeposit: null, // { txHash, amount, balanceBefore, since } bridged deposit not yet arrived
   relayers: [],
-  relayersLoading: false
+  relayersLoading: false,
+  // withdrawals to Ethereum: { txHash, amount, recipient, addedAt, status, claimTxHash }
+  // status: signing (bridge validators) | ready (can be completed) | claimed | error
+  claims: []
 })
 
 export const getters = {
@@ -120,6 +123,12 @@ export const mutations = {
     }
     state.relayersLoading = loading
   },
+  SET_CLAIMS(state, claims) {
+    state.claims = claims
+  },
+  UPDATE_CLAIM(state, { txHash, ...changes }) {
+    state.claims = state.claims.map((c) => (c.txHash === txHash ? { ...c, ...changes } : c))
+  },
   CLEAR(state) {
     Object.assign(state, {
       address: '',
@@ -131,7 +140,8 @@ export const mutations = {
       noteCount: 0,
       lastBlock: 0,
       action: null,
-      pendingDeposit: null
+      pendingDeposit: null,
+      claims: []
     })
   }
 }
@@ -502,8 +512,133 @@ export const actions = {
         txHash = await dispatch('sendWalletTransaction', { tx, chainId: NOVA_CHAIN_ID, gas, watcherParams })
       }
 
+      if (type === 'withdraw' && toEthereum) {
+        await dispatch('addClaim', {
+          txHash,
+          amount: (amount - l1Fee).toString(),
+          recipient: recipientAddress
+        })
+      }
       await dispatch('refresh')
       return { txHash, fee, l1Fee }
+    } finally {
+      commit('SET_ACTION', null)
+    }
+  },
+
+  /** Remembered withdrawals to Ethereum, stored encrypted with the account's key. */
+  async loadClaims({ commit, dispatch }) {
+    const keypair = session.keypair
+    if (!keypair) {
+      return
+    }
+    const storage = await import('@/services/nova/storage.js')
+    const record = await storage.get('meta', `claims_${keypair.pubkey.toString(16)}`)
+    let claims = []
+    if (record?.data) {
+      try {
+        claims = JSON.parse(keypair.decrypt(record.data).toString('utf8'))
+      } catch {
+        claims = []
+      }
+    }
+    commit(
+      'SET_CLAIMS',
+      claims.map((c) => ({ ...c, status: c.claimTxHash ? 'claimed' : 'checking' }))
+    )
+    await dispatch('refreshClaims')
+  },
+
+  async saveClaims({ state }) {
+    const keypair = session.keypair
+    if (!keypair) {
+      return
+    }
+    const storage = await import('@/services/nova/storage.js')
+    const plain = state.claims.map(({ txHash, amount, recipient, addedAt, claimTxHash }) => ({
+      txHash,
+      amount,
+      recipient,
+      addedAt,
+      claimTxHash
+    }))
+    await storage.put('meta', {
+      key: `claims_${keypair.pubkey.toString(16)}`,
+      data: keypair.encrypt(Buffer.from(JSON.stringify(plain), 'utf8'))
+    })
+  },
+
+  /** Adds a withdrawal to Ethereum (by its Gnosis transaction) to complete later. */
+  async addClaim({ commit, dispatch, state }, { txHash, amount = '', recipient = '' }) {
+    const { getWithdrawalMessage } = await import('@/services/nova/claim.js')
+    // throws for anything but a Nova withdrawal to Ethereum; also reads amount and recipient
+    const details = await getWithdrawalMessage(txHash)
+    if (!state.claims.some((c) => c.txHash.toLowerCase() === txHash.toLowerCase())) {
+      commit('SET_CLAIMS', [
+        {
+          txHash,
+          amount: amount || details.amount || '',
+          recipient: recipient || details.recipient || '',
+          addedAt: Date.now(),
+          status: 'checking',
+          claimTxHash: ''
+        },
+        ...state.claims
+      ])
+      await dispatch('saveClaims')
+    }
+    await dispatch('refreshClaims')
+  },
+
+  async refreshClaims({ commit, state, rootGetters }) {
+    const { getClaimStatus, getWithdrawalMessage } = await import('@/services/nova/claim.js')
+    await Promise.all(
+      state.claims
+        .filter((c) => c.status !== 'claimed')
+        .map(async (c) => {
+          try {
+            const message = await getWithdrawalMessage(c.txHash)
+            commit('UPDATE_CLAIM', {
+              txHash: c.txHash,
+              status: await getClaimStatus(message, rootGetters['relayer/ethProvider']),
+              error: ''
+            })
+          } catch (err) {
+            commit('UPDATE_CLAIM', { txHash: c.txHash, status: 'error', error: err.message })
+          }
+        })
+    )
+  },
+
+  /** Completes a withdrawal on Ethereum: the wallet sends executeSignatures to the bridge. */
+  async claim({ commit, dispatch, rootGetters }, txHash) {
+    const { buildClaimTransaction, getClaimStatus, getWithdrawalMessage } =
+      await import('@/services/nova/claim.js')
+    commit('SET_ACTION', { type: 'claim', step: 'checks', txHash })
+    try {
+      await dispatch('ensureWalletChain', NOVA_L1_CHAIN_ID)
+      const message = await getWithdrawalMessage(txHash)
+      const status = await getClaimStatus(message, rootGetters['relayer/ethProvider'])
+      if (status !== 'ready') {
+        commit('UPDATE_CLAIM', { txHash, status })
+        throw new Error(
+          status === 'claimed'
+            ? 'This withdrawal was already completed on Ethereum'
+            : 'The bridge validators have not signed this withdrawal yet. Try again later.'
+        )
+      }
+      const tx = await buildClaimTransaction(message)
+      commit('SET_ACTION', { type: 'claim', step: 'confirm', txHash })
+      const gas = await dispatch('estimateGas', { tx, chainId: NOVA_L1_CHAIN_ID })
+      const claimTxHash = await dispatch('sendWalletTransaction', {
+        tx,
+        chainId: NOVA_L1_CHAIN_ID,
+        gas,
+        watcherParams: { title: 'novaClaiming', successTitle: 'novaClaimed' }
+      })
+      commit('UPDATE_CLAIM', { txHash, status: 'claimed', claimTxHash })
+      await dispatch('saveClaims')
+      return claimTxHash
     } finally {
       commit('SET_ACTION', null)
     }

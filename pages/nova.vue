@@ -43,7 +43,10 @@
           </div>
           <NovaDeposit v-show="activeTab === 'deposit'" />
           <NovaSpend v-show="activeTab === 'transfer'" type="transfer" />
-          <NovaSpend v-show="activeTab === 'withdraw'" type="withdraw" />
+          <div v-show="activeTab === 'withdraw'">
+            <NovaSpend type="withdraw" />
+            <NovaClaims />
+          </div>
         </div>
       </div>
     </div>
@@ -54,13 +57,14 @@
 import { mapActions, mapGetters, mapState } from 'vuex'
 
 import NovaAccount from '@/components/nova/NovaAccount.vue'
+import NovaClaims from '@/components/nova/NovaClaims.vue'
 import NovaDeposit from '@/components/nova/NovaDeposit.vue'
 import NovaSpend from '@/components/nova/NovaSpend.vue'
 import { ConnectButton } from '@/components/web3Connect/index.js'
 
 export default {
   name: 'NovaPage',
-  components: { NovaAccount, NovaDeposit, NovaSpend, ConnectButton },
+  components: { NovaAccount, NovaClaims, NovaDeposit, NovaSpend, ConnectButton },
   data() {
     return {
       activeTab: 'deposit',
@@ -82,6 +86,9 @@ export default {
       handler(unlocked) {
         if (unlocked && !this.$store.state.nova.relayers.length) {
           this.$store.dispatch('nova/loadRelayers')
+        }
+        if (unlocked) {
+          this.$store.dispatch('nova/loadClaims')
         }
       }
     },

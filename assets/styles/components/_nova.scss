@@ -116,3 +116,33 @@
     word-break: break-all;
   }
 }
+
+.nova .nova-claims {
+  margin-top: 2rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid rgba($primary, 0.3);
+
+  > .title {
+    color: #fff;
+  }
+
+  .nova-claim-list li {
+    padding: 0.5rem 0;
+    border-bottom: 1px dashed rgba($primary, 0.2);
+    font-size: 0.875rem;
+  }
+
+  .nova-claim-status {
+    margin-top: 0.25rem;
+  }
+
+  .nova-claim-add {
+    display: flex;
+    gap: 0.5rem;
+    margin-top: 0.75rem;
+
+    > :first-child {
+      flex: 1;
+    }
+  }
+}

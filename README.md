@@ -129,9 +129,11 @@ Gnosis Chain or, through the Omnibridge, to Ethereum. Code: `services/nova/`,
 - **Bridge**: deposits from Ethereum use `L1Unwrapper.wrapAndRelayTokens` and
   arrive in ~10–30 min. If a bridged transaction fails on arrival the pool sends
   the funds to its multisig, so the app checks limits, the proof (on the live
-  pool) and the gas estimate before sending. Withdrawals to Ethereum must be
-  completed on the Gnosis bridge (bridge.gnosischain.com); the `l1Fee` goes to
-  whoever completes it.
+  pool) and the gas estimate before sending. Withdrawals to Ethereum are
+  completed on Ethereum once the bridge validators have signed: the app builds
+  that `executeSignatures` transaction itself ("Withdrawals to Ethereum" under
+  Withdraw, including withdrawals added by their Gnosis transaction hash); the
+  `l1Fee` goes to whoever completes it.
 
 ## Supported networks
 

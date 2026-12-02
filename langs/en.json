@@ -239,6 +239,8 @@
   "withdrawnValue": "Withdrawn {value}",
   "novaTransferring": "Sending {value} privately",
   "novaTransferred": "Sent {value} privately",
+  "novaClaiming": "Completing the withdrawal on Ethereum",
+  "novaClaimed": "Withdrawal completed on Ethereum",
   "claimedValue": "Claimed {value}",
   "depositedValue": "Deposited {value}",
   "locking": "Locking",

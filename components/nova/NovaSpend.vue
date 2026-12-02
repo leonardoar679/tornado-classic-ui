@@ -70,9 +70,9 @@
 
     <div v-if="quoteText" class="nova-info" :data-test="`nova_${type}_quote`">{{ quoteText }}</div>
     <div v-if="type === 'withdraw' && toEthereum" class="nova-info">
-      Withdrawals to Ethereum cross the Gnosis bridge. When the bridge has confirmed it (usually within a few
-      hours), complete it on Ethereum at bridge.gnosischain.com; the bridge fee goes to whoever completes it,
-      so you get it back if you do.
+      Withdrawals to Ethereum cross the Gnosis bridge. Once its validators have signed (usually within minutes
+      to an hour), complete the withdrawal under "Withdrawals to Ethereum" below. The bridge fee goes to
+      whoever completes it, so you get it back when you do.
     </div>
 
     <o-button
@@ -256,7 +256,7 @@ export default {
             this.type === 'transfer'
               ? 'Sent. The recipient sees it after their next sync.'
               : this.toEthereum
-                ? 'Withdrawal sent to the bridge. Complete it on Ethereum at bridge.gnosischain.com once confirmed.'
+                ? 'Withdrawal sent to the bridge. Complete it below once the validators have signed.'
                 : 'Withdrawn.'
         }
         this.amount = ''
