@@ -352,6 +352,21 @@ export const actions = {
   },
 
   /**
+   * Largest amount one transfer/withdrawal can send: what the 16 largest notes hold minus
+   * the relayer fee for it (the fee only shrinks for a smaller amount), less a small cushion
+   * so a gas price rise before sending cannot push amount + fee over the notes.
+   */
+  async maxAmount({ dispatch }, { type, method, relayerUrl }) {
+    const { getMaxAmount, getSpendable } = await import('@/services/nova/spend.js')
+    const spendable = getSpendable(session.unspent.map((u) => u.amount))
+    if (spendable === 0n) {
+      return 0n
+    }
+    const { fee } = await dispatch('quote', { type, amount: spendable, method, relayerUrl })
+    return getMaxAmount({ spendable, fee, cushion: method === 'relayer' ? 10n ** 13n : 0n })
+  },
+
+  /**
    * Fees for a transfer/withdrawal now: relayer fee (0 from the wallet) and, for Ethereum
    * withdrawals, the bridge l1Fee.
    */

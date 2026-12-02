@@ -27,6 +27,24 @@ export function getL1Fee(l1GasPrice) {
 
 const sum = (utxos) => utxos.reduce((total, utxo) => total + utxo.amount, 0n)
 
+/** What one transaction can spend: the 16 largest notes. */
+export function getSpendable(amounts) {
+  return [...amounts]
+    .map(BigInt)
+    .sort((a, b) => (b > a ? 1 : b < a ? -1 : 0))
+    .slice(0, 16)
+    .reduce((total, amount) => total + amount, 0n)
+}
+
+/**
+ * Largest amount to send: spendable minus the fee for the whole spendable amount (fees only
+ * shrink for smaller amounts) minus a cushion against gas price moves before sending.
+ */
+export function getMaxAmount({ spendable, fee, cushion = 0n }) {
+  const max = BigInt(spendable) - BigInt(fee) - BigInt(cushion)
+  return max > 0n ? max : 0n
+}
+
 /** Largest notes first until `target` is covered (at most 16). */
 export function selectInputs(unspent, target) {
   const sorted = [...unspent].sort((a, b) => (b.amount > a.amount ? 1 : b.amount < a.amount ? -1 : 0))

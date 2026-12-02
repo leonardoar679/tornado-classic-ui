@@ -37,7 +37,10 @@
         :disabled="busy"
         :data-test="`nova_${type}_amount`"
       />
-      <p class="nova-muted">Shielded balance: {{ balanceEth }} ETH</p>
+      <p class="nova-muted">
+        Shielded balance: {{ balanceEth }} ETH ·
+        <a :data-test="`nova_${type}_max`" @click="setMax">Max</a>
+      </p>
     </div>
 
     <div class="field">
@@ -208,7 +211,23 @@ export default {
     toEthereum: 'refreshQuote'
   },
   methods: {
-    ...mapActions('nova', ['spend']),
+    ...mapActions('nova', ['spend', 'maxAmount']),
+    async setMax() {
+      this.error = ''
+      try {
+        const max = await this.maxAmount({
+          type: this.type,
+          method: this.method,
+          relayerUrl: this.relayerUrl
+        })
+        this.amount = max > 0n ? fromWei(max.toString(), 'ether') : ''
+        if (max === 0n) {
+          this.error = 'Nothing to send after fees'
+        }
+      } catch (err) {
+        this.error = err?.message || String(err)
+      }
+    },
     shortHash(hash) {
       return `${hash.slice(0, 10)}…${hash.slice(-6)}`
     },

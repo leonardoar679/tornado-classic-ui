@@ -17,7 +17,7 @@ import { withPool } from '@/services/nova/pool.js'
 import { prove } from '@/services/nova/prover.js'
 import { getRelayerFee, serializeTransaction } from '@/services/nova/relayer.js'
 import { decryptNotes } from '@/services/nova/scan.js'
-import { buildSpend, getL1Fee, selectInputs } from '@/services/nova/spend.js'
+import { buildSpend, getL1Fee, getMaxAmount, getSpendable, selectInputs } from '@/services/nova/spend.js'
 import { buildTree } from '@/services/nova/tree.js'
 import { Utxo } from '@/services/nova/utxo.js'
 
@@ -69,6 +69,23 @@ describe('fees and note selection', () => {
     expect(withdraw).toBe(500000000000000n + 12000000000000n)
     const transfer = getRelayerFee({ relayer, type: 'transfer', amount: ETH, gasPrice })
     expect(transfer).toBeGreaterThan(10000000000n)
+  })
+
+  it('computes a Max that, with its own fee, fits in the 16 largest notes', () => {
+    const relayer = { serviceFee: { transfer: '10000000000', withdrawal: 0.05 } }
+    const gasPrice = 2000000000n
+    const amounts = [...Array(20).keys()].map((i) => BigInt(i + 1) * 10n ** 16n) // 0.01..0.20 ETH
+    const spendable = getSpendable(amounts)
+    expect(spendable).toBe([...Array(16).keys()].reduce((s, i) => s + BigInt(i + 5) * 10n ** 16n, 0n))
+
+    for (const type of ['withdraw', 'transfer']) {
+      const fee = getRelayerFee({ relayer, type, amount: spendable, gasPrice })
+      const max = getMaxAmount({ spendable, fee, cushion: 10n ** 13n })
+      const feeForMax = getRelayerFee({ relayer, type, amount: max, gasPrice })
+      expect(max + feeForMax).toBeLessThanOrEqual(spendable)
+      expect(spendable - max - feeForMax).toBeLessThan(10n ** 15n) // leaves almost nothing behind
+    }
+    expect(getMaxAmount({ spendable: 5n, fee: 10n })).toBe(0n)
   })
 
   it('spends the largest notes first and explains when it cannot', () => {
