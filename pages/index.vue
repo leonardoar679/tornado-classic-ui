@@ -1,5 +1,6 @@
 <template>
   <div>
+    <h1 class="visually-hidden">Tornado Cash: private, non-custodial Ethereum transactions</h1>
     <o-notification
       v-if="netId === 56"
       :active="isActiveNotification.binanceInternal"
@@ -89,12 +90,14 @@
       <Statistics />
     </div>
     <Txs />
+    <AboutIntro />
   </div>
 </template>
 <script>
 import { mapState, mapGetters, mapActions } from 'vuex'
 
 import Txs from '@/components/Txs.vue'
+import AboutIntro from '@/components/AboutIntro.vue'
 import Deposit from '@/components/Deposit.vue'
 import Statistics from '@/components/Statistics.vue'
 import Withdraw from '@/components/withdraw/Withdraw.vue'
@@ -103,6 +106,7 @@ export default {
   name: 'HomePage',
   components: {
     Txs,
+    AboutIntro,
     Deposit,
     Withdraw,
     Statistics

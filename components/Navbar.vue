@@ -19,6 +19,9 @@
         <RouterLink to="/compliance" class="navbar-item" data-test="compliance_link">
           {{ $t('compliance') }}
         </RouterLink>
+        <RouterLink to="/about" class="navbar-item" data-test="about_link">
+          {{ $t('about') }}
+        </RouterLink>
         <a
           href="https://github.com/tornadocash/docs"
           target="_blank"

@@ -137,6 +137,7 @@
   "canNotFetchStatusFromTheRelayer": "Relayer’dan durum bilgisi alınamıyor.",
   "thisRelayerServesADifferentNetwork": "Relayer farklı bir ağa hizmet ediyor.",
   "compliance": "Uyumluluk",
+  "about": "Hakkında",
   "complianceTool": "uyumluluk aracı",
   "complianceReport": "Uyumluluk Raporu",
   "complianceSubtitle": "Finansal gizliliği korumak, özgürlüğümüzü korumak için çok önemlidir.{newline}Ancak, uyumsuzluk pahasına olmamalıdır. Tornado.cash ile,para yatırmak veya para çekmek için kullandığınız Ethereum adresini kullanarak her zaman kriptografik olarak doğrulanmış işlem geçmişi kanıtını sağlayabilirsiniz. Çekim adresinizde tutulan varlıkların kaynağını göstermek için gerekli olabilir.{newline}Bir uygunluk raporu oluşturmak için lütfen aşağıya Tornado.сash Notunuzu girin.",

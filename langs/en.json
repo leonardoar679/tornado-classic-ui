@@ -137,6 +137,7 @@
   "canNotFetchStatusFromTheRelayer": "Cannot fetch status from the relayer",
   "thisRelayerServesADifferentNetwork": "This relayer serves a different network",
   "compliance": "Compliance",
+  "about": "About",
   "complianceTool": "compliance tool",
   "complianceReport": "Compliance Report",
   "complianceSubtitle": "Maintaining financial privacy is essential to preserving our freedom.{newline}However, it should not come at the cost of non-compliance. With Tornado.cash, you can always provide cryptographically verified proof of transactional history using the Ethereum address you used to deposit or withdraw funds. This might be necessary to show the source of assets held in your withdrawal address.{newline}To generate a compliance report, please enter your Tornado.сash Note below.",

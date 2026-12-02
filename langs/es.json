@@ -137,6 +137,7 @@
   "canNotFetchStatusFromTheRelayer": "No se puede obtener el estado de su retransmisor",
   "thisRelayerServesADifferentNetwork": "Este retransmisor sirve a una red distinta",
   "compliance": "Cumplimiento",
+  "about": "Acerca de",
   "complianceTool": "herramienta de cumplimiento legal",
   "complianceReport": "Informe de cumplimiento legal",
   "complianceSubtitle": "Maintaining financial privacy is essential to preserving our freedom.{newline}However, it should not come at the cost of non-compliance. With Tornado.cash, you can always provide cryptographically verified proof of transactional history using the Ethereum address you used to deposit or withdraw funds. This might be necessary to show the source of assets held in your withdrawal address.{newline}To generate a compliance report, please enter your Tornado.сash Note below.",
