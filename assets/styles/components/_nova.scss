@@ -146,3 +146,27 @@
     }
   }
 }
+
+.nova .nova-notes {
+  ul {
+    max-height: 16rem;
+    overflow-y: auto;
+  }
+
+  li {
+    display: flex;
+    gap: 0.75rem;
+    align-items: baseline;
+    padding: 0.125rem 0;
+    font-size: 0.875rem;
+
+    span:first-child {
+      min-width: 7rem;
+    }
+
+    &.is-spent span:first-child {
+      opacity: 0.6;
+      text-decoration: line-through;
+    }
+  }
+}

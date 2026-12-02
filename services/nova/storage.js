@@ -73,8 +73,8 @@ export async function saveEvents({ commitments, nullifiers, lastBlock }) {
     return
   }
   const tx = db.transaction(['commitments', 'nullifiers', 'meta'], 'readwrite')
-  for (const { index, commitment, encryptedOutput } of commitments) {
-    tx.objectStore('commitments').put({ index, commitment, encryptedOutput })
+  for (const { index, commitment, encryptedOutput, transactionHash } of commitments) {
+    tx.objectStore('commitments').put({ index, commitment, encryptedOutput, transactionHash })
   }
   for (const { nullifier } of nullifiers) {
     tx.objectStore('nullifiers').put({ nullifier })

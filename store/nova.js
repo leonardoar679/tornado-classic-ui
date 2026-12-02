@@ -77,7 +77,8 @@ export const state = () => ({
   relayersLoading: false,
   // withdrawals to Ethereum: { txHash, amount, recipient, addedAt, status, claimTxHash }
   // status: signing (bridge validators) | ready (can be completed) | claimed | error
-  claims: []
+  claims: [],
+  notes: [] // { index, amount, spent, transactionHash } the account's notes, newest first
 })
 
 export const getters = {
@@ -126,6 +127,9 @@ export const mutations = {
   SET_CLAIMS(state, claims) {
     state.claims = claims
   },
+  SET_NOTES(state, notes) {
+    state.notes = notes
+  },
   UPDATE_CLAIM(state, { txHash, ...changes }) {
     state.claims = state.claims.map((c) => (c.txHash === txHash ? { ...c, ...changes } : c))
   },
@@ -141,7 +145,8 @@ export const mutations = {
       lastBlock: 0,
       action: null,
       pendingDeposit: null,
-      claims: []
+      claims: [],
+      notes: []
     })
   }
 }
@@ -683,7 +688,7 @@ export const actions = {
       const tree = await buildVerifiedTree(commitments)
 
       commit('SET_STATUS', { status: 'scanning' })
-      const { unspent, balance } = await scanAccount({
+      const { utxos, unspent, balance } = await scanAccount({
         keypair,
         commitments,
         nullifiers,
@@ -695,6 +700,20 @@ export const actions = {
       }
       Object.assign(session, { tree, unspent, commitments, nullifiers })
       commit('SET_BALANCE', { balance: balance.toString(), noteCount: unspent.length, lastBlock })
+      // the account's notes, newest first (zero-amount change notes are noise)
+      const unspentIndexes = new Set(unspent.map((u) => u.index))
+      commit(
+        'SET_NOTES',
+        utxos
+          .filter((u) => u.amount > 0n)
+          .sort((a, b) => b.index - a.index)
+          .map((u) => ({
+            index: u.index,
+            amount: u.amount.toString(),
+            spent: !unspentIndexes.has(u.index),
+            transactionHash: commitments[u.index]?.transactionHash || ''
+          }))
+      )
       commit('SET_STATUS', { status: 'ready' })
     } catch (err) {
       console.error('Nova refresh failed', err)

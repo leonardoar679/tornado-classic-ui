@@ -24,6 +24,28 @@
       <o-button size="small" outlined @click="copyAddress">{{ copied ? 'Copied' : 'Copy address' }}</o-button>
     </div>
 
+    <div v-if="notes.length" class="field nova-notes" data-test="nova_notes">
+      <div class="label">Your notes</div>
+      <ul>
+        <li v-for="note in shownNotes" :key="note.index" :class="{ 'is-spent': note.spent }">
+          <span>{{ eth(note.amount) }} ETH</span>
+          <span class="nova-muted">{{ note.spent ? 'spent' : 'unspent' }}</span>
+          <a
+            v-if="note.transactionHash"
+            :href="gnosisTx(note.transactionHash)"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="nova-muted"
+            >#{{ note.index }}</a
+          >
+          <span v-else class="nova-muted">#{{ note.index }}</span>
+        </li>
+      </ul>
+      <a v-if="notes.length > 8" class="nova-muted" @click="showAllNotes = !showAllNotes">
+        {{ showAllNotes ? 'Show fewer' : `Show all ${notes.length}` }}
+      </a>
+    </div>
+
     <div class="buttons">
       <o-button size="small" outlined :disabled="isBusy" data-test="nova_refresh" @click="refresh"
         >Refresh</o-button
@@ -38,6 +60,8 @@
 import { mapActions, mapGetters, mapState } from 'vuex'
 import { fromWei } from 'web3-utils'
 
+import networkConfig from '@/networkConfig.js'
+
 const STAGES = {
   commitments: 'Reading pool notes',
   nullifiers: 'Reading spent notes',
@@ -48,7 +72,7 @@ const STAGES = {
 export default {
   name: 'NovaAccount',
   data() {
-    return { copied: false }
+    return { copied: false, showAllNotes: false }
   },
   computed: {
     ...mapState('nova', [
@@ -59,9 +83,13 @@ export default {
       'balance',
       'noteCount',
       'lastBlock',
-      'progress'
+      'progress',
+      'notes'
     ]),
     ...mapGetters('nova', ['isBusy']),
+    shownNotes() {
+      return this.showAllNotes ? this.notes : this.notes.slice(0, 8)
+    },
     balanceEth() {
       const value = Number(fromWei(this.balance, 'ether'))
       return value.toLocaleString('en-US', { maximumFractionDigits: 6 })
@@ -77,6 +105,12 @@ export default {
   },
   methods: {
     ...mapActions('nova', ['refresh', 'lock']),
+    eth(wei) {
+      return Number(fromWei(String(wei), 'ether')).toLocaleString('en-US', { maximumFractionDigits: 6 })
+    },
+    gnosisTx(hash) {
+      return networkConfig.netId100.explorerUrl.tx + hash
+    },
     async copyAddress() {
       try {
         await navigator.clipboard.writeText(this.address)

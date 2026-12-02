@@ -93,6 +93,8 @@ describe('live pool (Gnosis Chain, read-only)', () => {
     expect(commitments.length).toBeGreaterThan(47000)
     expect(commitments.length).toBeLessThanOrEqual(nextIndex)
     expect(nullifiers.size).toBeGreaterThan(60000)
+    // kept for the account's note list (links to the transaction that created a note)
+    expect(commitments.at(-1).transactionHash).toMatch(/^0x[0-9a-f]{64}$/)
 
     // throws unless pool.isKnownRoot(root)
     const tree = await buildVerifiedTree(commitments)
