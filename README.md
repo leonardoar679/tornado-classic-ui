@@ -93,6 +93,45 @@ browser, `app.vue` keeps the same tags in sync on client-side navigation.
   on-chain Verifier contracts** via `eth_call`, instance state reads and
   compliance lookups on real historical deposits/withdrawals — for the
   0.1 / 1 / 10 / 100 ETH instances.
+- **Nova** (`tests/nova*.spec.js`, needs internet) — Poseidon against the
+  pool's on-chain hasher, key derivation vectors, a full event sync whose
+  Merkle root the pool knows, deposit/transfer/withdrawal proofs the live pool
+  accepts, and the exact Ethereum deposit transaction simulated with
+  `eth_call` (nothing is broadcast).
+
+## Tornado Cash Nova
+
+`/nova` is a client for [Tornado Cash Nova](https://github.com/tornadocash/tornado-nova)
+(TornadoPool `0xD692…0696` on Gnosis Chain): deposits of any amount up to the
+pool limit (10 ETH), shielded transfers between Nova accounts, withdrawals to
+Gnosis Chain or, through the Omnibridge, to Ethereum. Code: `services/nova/`,
+`store/nova.js`, `components/nova/`.
+
+- **Accounts** are derived exactly like the original Nova app (signature of its
+  message → keccak → BIP-39 entropy → `m/44'/60'/0'/0/0`), so existing Nova
+  users open the same account. The key stays in sessionStorage.
+- **Proving keys** (`static/nova-circuits/`) are the official
+  transaction2/transaction16 artifacts, byte for byte from the original app's
+  IPFS release (`QmVS4SPsH44oJPCffUZZUGTXqCpSx3eK8UJ8YmZsSDygop`); their
+  verification keys are those of the verifier contracts on Gnosis. They cannot be
+  rebuilt (the trusted setup included a random contribution).
+- **Poseidon** is Tornado's fork (8 full + 35 partial rounds), not circomlibjs'.
+- **Sync**: events come from Gnosis RPC (`rpc.gnosischain.com` serves 10M-block
+  log ranges, ~50 s for a full sync); the tree is rebuilt in a Web Worker and
+  must have a root the pool knows. Scan results are stored encrypted with the
+  account's own key.
+- **RPCs**: `rpc.gnosischain.com` refuses calls and transactions to the pool
+  ("… is blocked"); calls use the other configured Gnosis RPCs, and wallets
+  need a non-blocking Gnosis RPC to send to the pool themselves.
+- **Relayers** are found in the relayer registry under the `gnosis-nova`
+  ENS key (tornado-pool-relayer API); their fee is their published service fee
+  plus Gnosis gas.
+- **Bridge**: deposits from Ethereum use `L1Unwrapper.wrapAndRelayTokens` and
+  arrive in ~10–30 min. If a bridged transaction fails on arrival the pool sends
+  the funds to its multisig, so the app checks limits, the proof (on the live
+  pool) and the gas estimate before sending. Withdrawals to Ethereum must be
+  completed on the Gnosis bridge (bridge.gnosischain.com); the `l1Fee` goes to
+  whoever completes it.
 
 ## Supported networks
 
