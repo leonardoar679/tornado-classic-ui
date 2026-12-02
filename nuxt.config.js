@@ -24,8 +24,15 @@ const ENV_KEYS = [
   'WALLET_CONNECT_PROJECT_ID',
   'OLD_STORE_NAME',
   'STORE_NAME',
-  'APP_ENS_NAME'
+  'APP_ENS_NAME',
+  // production origin for canonical links, social tags and the sitemap (services/seo.js)
+  'SITE_URL'
 ]
+
+// Google Search Console "HTML tag" verification (only the content value)
+const siteVerification = process.env.GOOGLE_SITE_VERIFICATION
+  ? [{ name: 'google-site-verification', content: process.env.GOOGLE_SITE_VERIFICATION }]
+  : []
 
 const envDefines = { 'process.env.commit': JSON.stringify(getCurrentCommit()) }
 for (const key of ENV_KEYS) {
@@ -51,6 +58,8 @@ export default defineNuxtConfig({
   devtools: { enabled: false },
   // `localhost` alone binds IPv6 ::1 only on this setup, which the browser can't reach
   devServer: { host: '127.0.0.1' },
+  // modules/seo.js (per-route SEO head, robots.txt, sitemap.xml) is registered
+  // automatically from the modules/ directory
   modules: ['@nuxt/eslint'],
 
   css: ['~/assets/styles/app.scss'],
@@ -62,8 +71,8 @@ export default defineNuxtConfig({
     // (EISDIR on prerendered routes) and static previews. Override with
     // NUXT_APP_BASE_URL for sub-path deploys on regular hosts.
     baseURL: process.env.NUXT_APP_BASE_URL || '/',
+    // Title, description, canonical and social tags are per route: services/seo.js
     head: {
-      title: 'Tornado.cash',
       // The design is dark-only: pin Bulma's dark scheme instead of following the OS setting
       htmlAttrs: { lang: 'en', 'data-theme': 'dark' },
       meta: [
@@ -81,42 +90,7 @@ export default defineNuxtConfig({
           content: 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no'
         },
         { name: 'theme-color', content: '#000403' },
-        {
-          hid: 'description',
-          name: 'description',
-          content: 'Non-custodial Ethereum Privacy solution.'
-        },
-        {
-          hid: 'og:title',
-          property: 'og:title',
-          content: 'Tornado.Cash'
-        },
-        {
-          hid: 'og:description',
-          property: 'og:description',
-          content: 'Non-custodial, trustless, serverless, private transactions on Ethereum network'
-        },
-        {
-          hid: 'og:url',
-          property: 'og:url',
-          content: 'https://tornado.cash'
-        },
-        {
-          hid: 'og:type',
-          property: 'og:type',
-          content: 'website'
-        },
-        {
-          hid: 'og:image',
-          property: 'og:image',
-          content: 'https://tornado.cash/tw.png'
-        },
-        {
-          hid: 'keywords',
-          name: 'keywords',
-          content:
-            'Tornado, Ethereum, ERC20, dapp, smart contract, decentralized, metamask, zksnark, zero knowledge'
-        }
+        ...siteVerification
       ],
       link: [
         { rel: 'manifest', href: '/manifest.json' },

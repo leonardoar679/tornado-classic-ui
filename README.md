@@ -34,6 +34,8 @@ higher-rate/private endpoints.
 | `PINATA_API_KEY`, `PINATA_SECRET_API_KEY` | Only for `npm run deploy:ipfs` |
 | `STORE_NAME`, `OLD_STORE_NAME`, `APP_ENS_NAME` | Account/ENS naming overrides |
 | `NUXT_APP_BASE_URL` | Serve from a sub-path (must be absolute, e.g. `/app/`) |
+| `SITE_URL` | Production origin (e.g. `https://example.org`) for canonical links, social previews and `sitemap.xml` — set it for every production build, see SEO below |
+| `GOOGLE_SITE_VERIFICATION` | Google Search Console "HTML tag" verification code |
 
 ## Scripts
 
@@ -64,6 +66,21 @@ higher-rate/private endpoints.
 - **IPFS**: `npm run deploy:ipfs` (needs Pinata keys). Note: serving from an
   IPFS *sub-path* needs a runtime asset base that is not yet reimplemented —
   root-served hosting is fully supported.
+
+### Search engines (SEO)
+
+The app renders in the browser (`ssr: false`), so `modules/seo.js` gives every
+static route its own prerendered HTML file (`about.html`, `compliance.html`, …)
+with that page's title, description, canonical link, Open Graph/Twitter tags and
+schema.org structured data, and writes `robots.txt` and `sitemap.xml`. In the
+browser, `app.vue` keeps the same tags in sync on client-side navigation.
+
+- Build with `SITE_URL` set to the production origin. Without it, canonical
+  links, preview images and the sitemap are left out (the build warns).
+- Titles and descriptions per route: `services/seo.js`. Indexable page copy
+  (About page, home intro, FAQ): `constants/about.js`.
+- Google Search Console: add the site, verify it with the HTML tag
+  (`GOOGLE_SITE_VERIFICATION`) and submit `https://<your-domain>/sitemap.xml`.
 
 ## Testing
 

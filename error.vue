@@ -27,6 +27,7 @@ import { mapActions } from 'vuex'
 
 import { sleep } from '@/utils/index.js'
 import { ErrorIcon } from '@/components/icons/index.js'
+import { useSeoHead } from '@/composables/seoHead.js'
 
 export default {
   name: 'ErrorPage',
@@ -38,6 +39,13 @@ export default {
       type: Object,
       default: null
     }
+  },
+  setup(props) {
+    // error.vue replaces app.vue, so it sets the head itself: missing pages are
+    // noindex; other errors keep the route's head (a transient failure while a
+    // crawler renders the page must not deindex it)
+    const route = useRoute()
+    useSeoHead(() => (props.error?.statusCode === 404 || !props.error?.statusCode ? '/404' : route.path))
   },
   computed: {
     statusCode() {
