@@ -13,7 +13,7 @@ import { encodeFunctionCall } from 'web3-eth-abi'
 import { fromWei } from 'web3-utils'
 
 import { NOVA_L1_UNWRAPPER, NOVA_POOL, NOVA_WETH } from './constants.js'
-import { getLastRoot, getMaximumDepositAmount, NOVA_POOL_ABI, withPool } from './pool.js'
+import { getLastRoot, getMaximumDepositAmount, NOVA_POOL_ABI, retryRead, withPool } from './pool.js'
 import { prove } from './prover.js'
 import { encodeTransactData, prepareTransaction, ZERO_ADDRESS } from './transaction.js'
 import { Utxo } from './utxo.js'
@@ -85,7 +85,10 @@ export function encodeEthereumDeposit({ args, extData, register = false, owner, 
 /** Whether the Ethereum Omnibridge accepts this amount of WETH now (daily and per-tx limits). */
 export async function isWithinBridgeLimit(ethWeb3, amount) {
   const bridge = new ethWeb3.eth.Contract(OMNIBRIDGE_LIMIT_ABI, OMNIBRIDGE_L1)
-  return bridge.methods.withinLimit(NOVA_WETH[1], BigInt(amount)).call()
+  return retryRead(
+    () => bridge.methods.withinLimit(NOVA_WETH[1], BigInt(amount)).call(),
+    'Checking the bridge limit'
+  )
 }
 
 export const encodeWethApproval = (amount) =>

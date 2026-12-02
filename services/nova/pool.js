@@ -87,6 +87,28 @@ export async function withPool(fn) {
   throw lastError
 }
 
+/**
+ * Retries a read on one RPC (e.g. the app's Ethereum RPC, which rate-limits bursts and then
+ * fails with an empty "Returned error:"), and turns an empty failure into a usable message.
+ */
+export async function retryRead(fn, label, attempts = 3) {
+  let lastError
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    try {
+      return await fn()
+    } catch (err) {
+      lastError = err
+      if (attempt < attempts) {
+        await new Promise((resolve) => setTimeout(resolve, 1000 * attempt))
+      }
+    }
+  }
+  const detail = (lastError?.message || '').replace(/^Returned error:\s*/, '').trim()
+  throw new Error(
+    `${label} failed: ${detail || 'the RPC did not answer (it may be rate-limiting)'}. Try again in a moment, or pick another RPC in Settings.`
+  )
+}
+
 export const isKnownRoot = (root) => withPool((pool) => pool.methods.isKnownRoot(root).call())
 export const getLastRoot = () => withPool((pool) => pool.methods.getLastRoot().call())
 export const getMaximumDepositAmount = async () =>

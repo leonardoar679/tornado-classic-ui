@@ -346,7 +346,7 @@ export const actions = {
    * withdrawals, the bridge l1Fee.
    */
   async quote({ state, rootGetters }, { type, amount, toEthereum, method, relayerUrl }) {
-    const [{ getRelayerFee }, { getL1Fee }, { withPool }] = await Promise.all([
+    const [{ getRelayerFee }, { getL1Fee }, { withPool, retryRead }] = await Promise.all([
       import('@/services/nova/relayer.js'),
       import('@/services/nova/spend.js'),
       import('@/services/nova/pool.js')
@@ -365,7 +365,12 @@ export const actions = {
     }
     const l1Fee =
       type === 'withdraw' && toEthereum
-        ? getL1Fee(await rootGetters['relayer/ethProvider'].eth.getGasPrice())
+        ? getL1Fee(
+            await retryRead(
+              () => rootGetters['relayer/ethProvider'].eth.getGasPrice(),
+              'Reading the Ethereum gas price'
+            )
+          )
         : 0n
     return { relayer, fee, l1Fee }
   },
