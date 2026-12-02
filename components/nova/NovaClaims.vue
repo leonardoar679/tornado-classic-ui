@@ -1,16 +1,15 @@
 <template>
   <div class="nova-claims" data-test="nova_claims">
-    <h3 class="title is-6">Withdrawals to Ethereum</h3>
-    <p class="nova-muted">
-      After the bridge validators sign a withdrawal (usually within minutes to an hour), complete it on
-      Ethereum here. You pay the Ethereum gas (~250k) and get the bridge fee back.
-    </p>
+    <h3 class="title is-6">{{ $t('nova.claims.title') }}</h3>
+    <p class="nova-muted">{{ $t('nova.claims.intro') }}</p>
 
     <ul v-if="claims.length" class="nova-claim-list">
       <li v-for="claim in claims" :key="claim.txHash" :data-test="`nova_claim_${claim.txHash}`">
         <div>
           <strong v-if="claim.amount">{{ eth(claim.amount) }} ETH</strong>
-          <span v-if="claim.recipient" class="nova-muted"> to {{ short(claim.recipient) }}</span>
+          <span v-if="claim.recipient" class="nova-muted">
+            {{ $t('nova.claims.to', { address: short(claim.recipient) }) }}</span
+          >
           ·
           <a :href="gnosisTx(claim.txHash)" target="_blank" rel="noopener noreferrer">{{
             short(claim.txHash)
@@ -18,7 +17,7 @@
         </div>
         <div class="nova-claim-status">
           <template v-if="claim.status === 'claimed'">
-            Completed on Ethereum
+            {{ $t('nova.claims.completed') }}
             <a
               v-if="claim.claimTxHash"
               :href="ethTx(claim.claimTxHash)"
@@ -35,27 +34,27 @@
               :disabled="Boolean(action)"
               data-test="nova_claim_button"
               @click="onClaim(claim.txHash)"
-              >Complete on Ethereum</o-button
+              >{{ $t('nova.claims.complete') }}</o-button
             >
           </template>
-          <span v-else-if="claim.status === 'signing'">Waiting for the bridge validators…</span>
+          <span v-else-if="claim.status === 'signing'">{{ $t('nova.claims.signing') }}</span>
           <span v-else-if="claim.status === 'error'" class="help is-danger">{{ claim.error }}</span>
-          <span v-else>Checking…</span>
+          <span v-else>{{ $t('nova.claims.checking') }}</span>
         </div>
       </li>
     </ul>
-    <p v-else class="nova-muted">None yet.</p>
+    <p v-else class="nova-muted">{{ $t('nova.claims.none') }}</p>
 
     <div class="nova-claim-add">
       <o-input
         v-model="newTxHash"
-        placeholder="Gnosis transaction hash of a withdrawal"
+        :placeholder="$t('nova.claims.placeholder')"
         data-test="nova_claim_input"
       />
-      <o-button size="small" outlined :loading="adding" data-test="nova_claim_add" @click="onAdd"
-        >Add</o-button
-      >
-      <o-button size="small" outlined @click="refreshClaims">Refresh</o-button>
+      <o-button size="small" outlined :loading="adding" data-test="nova_claim_add" @click="onAdd">{{
+        $t('nova.claims.add')
+      }}</o-button>
+      <o-button size="small" outlined @click="refreshClaims">{{ $t('nova.claims.refresh') }}</o-button>
     </div>
     <p v-if="error" class="help is-danger" data-test="nova_claim_error">{{ error }}</p>
   </div>

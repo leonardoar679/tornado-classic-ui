@@ -1,27 +1,27 @@
 <template>
   <div class="nova-form" :data-test="`nova_${type}`">
     <div v-if="type === 'withdraw'" class="field">
-      <div class="label">Withdraw to</div>
+      <div class="label">{{ $t('nova.spend.withdrawTo') }}</div>
       <div class="nova-choice">
         <label>
           <input v-model="toEthereum" type="radio" :value="false" :disabled="busy" />
-          Gnosis Chain (WETH, right away)
+          {{ $t('nova.spend.toGnosis') }}
         </label>
         <label>
           <input v-model="toEthereum" type="radio" :value="true" :disabled="busy" />
-          Ethereum (ETH, via the bridge)
+          {{ $t('nova.spend.toEthereum') }}
         </label>
       </div>
     </div>
 
     <div class="field">
-      <div class="label">{{ type === 'withdraw' ? 'Recipient address' : 'Recipient' }}</div>
+      <div class="label">
+        {{ $t(type === 'withdraw' ? 'nova.spend.recipientAddress' : 'nova.spend.recipient') }}
+      </div>
       <o-input
         v-model="recipient"
         :placeholder="
-          type === 'withdraw'
-            ? '0x… (a fresh address keeps it private)'
-            : 'Nova address, or a registered 0x… address'
+          $t(type === 'withdraw' ? 'nova.spend.placeholderWithdraw' : 'nova.spend.placeholderTransfer')
         "
         :disabled="busy"
         :data-test="`nova_${type}_recipient`"
@@ -29,7 +29,7 @@
     </div>
 
     <div class="field">
-      <div class="label">Amount (ETH)</div>
+      <div class="label">{{ $t('nova.spend.amount') }}</div>
       <o-input
         v-model="amount"
         inputmode="decimal"
@@ -38,45 +38,37 @@
         :data-test="`nova_${type}_amount`"
       />
       <p class="nova-muted">
-        Shielded balance: {{ balanceEth }} ETH ·
-        <a :data-test="`nova_${type}_max`" @click="setMax">Max</a>
+        {{ $t('nova.spend.balance', { amount: balanceEth }) }} ·
+        <a :data-test="`nova_${type}_max`" @click="setMax">{{ $t('nova.spend.max') }}</a>
       </p>
     </div>
 
     <div class="field">
-      <div class="label">Send through</div>
+      <div class="label">{{ $t('nova.spend.sendThrough') }}</div>
       <div class="nova-choice">
         <label>
           <input v-model="method" type="radio" value="relayer" :disabled="busy" />
-          A relayer (no gas, nothing links to your wallet)
+          {{ $t('nova.spend.viaRelayer') }}
         </label>
         <label>
           <input v-model="method" type="radio" value="wallet" :disabled="busy" />
-          My wallet on Gnosis Chain (needs xDAI)
+          {{ $t('nova.spend.viaWallet') }}
         </label>
       </div>
       <div v-if="method === 'relayer'" class="nova-relayer">
         <select v-model="relayerUrl" :disabled="busy || !relayers.length" :data-test="`nova_${type}_relayer`">
           <option v-for="r in relayers" :key="r.url" :value="r.url">
-            {{ r.ensName }} — {{ r.serviceFee.withdrawal }}% withdrawal fee
+            {{ $t('nova.spend.relayerOption', { name: r.ensName, fee: r.serviceFee.withdrawal }) }}
           </option>
         </select>
-        <span v-if="relayersLoading" class="nova-muted"> Looking for relayers…</span>
-        <span v-else-if="!relayers.length" class="help is-danger"
-          >No Nova relayer is available right now.</span
-        >
+        <span v-if="relayersLoading" class="nova-muted"> {{ $t('nova.spend.relayersLoading') }}</span>
+        <span v-else-if="!relayers.length" class="help is-danger">{{ $t('nova.spend.noRelayer') }}</span>
       </div>
-      <p v-if="method === 'wallet'" class="nova-muted">
-        Your wallet address appears on Gnosis Chain as the sender. Use a relayer for privacy.
-      </p>
+      <p v-if="method === 'wallet'" class="nova-muted">{{ $t('nova.spend.walletNote') }}</p>
     </div>
 
     <div v-if="quoteText" class="nova-info" :data-test="`nova_${type}_quote`">{{ quoteText }}</div>
-    <div v-if="type === 'withdraw' && toEthereum" class="nova-info">
-      Withdrawals to Ethereum cross the Gnosis bridge. Once its validators have signed (usually within minutes
-      to an hour), complete the withdrawal under "Withdrawals to Ethereum" below. The bridge fee goes to
-      whoever completes it, so you get it back when you do.
-    </div>
+    <div v-if="type === 'withdraw' && toEthereum" class="nova-info">{{ $t('nova.spend.l1Info') }}</div>
 
     <o-button
       variant="primary"
@@ -85,12 +77,12 @@
       :loading="busy"
       :data-test="`nova_${type}_button`"
       @click="submit"
-      >{{ type === 'withdraw' ? 'Withdraw' : 'Send privately' }}</o-button
+      >{{ $t(type === 'withdraw' ? 'nova.spend.withdrawButton' : 'nova.spend.transferButton') }}</o-button
     >
     <p v-if="stepText" class="nova-muted nova-step" :data-test="`nova_${type}_step`">{{ stepText }}</p>
     <p v-if="error" class="help is-danger" :data-test="`nova_${type}_error`">{{ error }}</p>
     <p v-if="done" class="help is-success" :data-test="`nova_${type}_done`">
-      {{ done.text }}
+      {{ $t(done.text) }}
       <a :href="explorerTx(done.txHash)" target="_blank" rel="noopener noreferrer">{{
         shortHash(done.txHash)
       }}</a>
@@ -105,18 +97,18 @@ import { fromWei, toWei } from 'web3-utils'
 import networkConfig from '@/networkConfig.js'
 
 const STEPS = {
-  checks: 'Checking the recipient and fees…',
-  proving: 'Generating the zero-knowledge proof…',
-  simulate: 'Checking the transaction with the pool…',
-  network: 'Switching wallet network…',
-  confirm: 'Confirm in your wallet…'
+  checks: 'nova.spend.stepChecks',
+  proving: 'nova.spend.stepProving',
+  simulate: 'nova.spend.stepSimulate',
+  network: 'nova.spend.stepNetwork',
+  confirm: 'nova.spend.stepConfirm'
 }
 const RELAYER_STEPS = {
-  QUEUED: 'Relayer: queued…',
-  ACCEPTED: 'Relayer: accepted…',
-  SENT: 'Relayer: transaction sent…',
-  MINED: 'Relayer: mined, waiting for confirmation…',
-  CONFIRMED: 'Relayer: confirmed'
+  QUEUED: 'nova.spend.relayerQueued',
+  ACCEPTED: 'nova.spend.relayerAccepted',
+  SENT: 'nova.spend.relayerSent',
+  MINED: 'nova.spend.relayerMined',
+  CONFIRMED: 'nova.spend.relayerConfirmed'
 }
 
 const eth = (wei) =>
@@ -172,9 +164,11 @@ export default {
       if (!this.busy) {
         return ''
       }
-      return this.action.step === 'relayer'
-        ? RELAYER_STEPS[this.action.detail] || 'Relayer…'
-        : STEPS[this.action.step]
+      const key =
+        this.action.step === 'relayer'
+          ? RELAYER_STEPS[this.action.detail] || 'nova.spend.relayerWorking'
+          : STEPS[this.action.step]
+      return key ? this.$t(key) : ''
     },
     quoteText() {
       if (this.quoteError) {
@@ -184,15 +178,18 @@ export default {
         return ''
       }
       const { fee, l1Fee } = this.quote
-      const parts = [`Relayer fee: ${eth(fee)} ETH`]
+      const parts = [this.$t('nova.spend.quoteRelayerFee', { amount: eth(fee) })]
       if (this.type === 'withdraw' && this.toEthereum) {
-        parts.push(`bridge fee: ${eth(l1Fee)} ETH`)
+        parts.push(this.$t('nova.spend.quoteBridgeFee', { amount: eth(l1Fee) }))
       }
       const receives = this.type === 'withdraw' && this.toEthereum ? this.amountWei - l1Fee : this.amountWei
       parts.push(
-        `recipient gets ${eth(receives > 0n ? receives : 0n)} ${this.type === 'withdraw' && !this.toEthereum ? 'WETH' : 'ETH'}`
+        this.$t('nova.spend.quoteReceives', {
+          amount: eth(receives > 0n ? receives : 0n),
+          symbol: this.type === 'withdraw' && !this.toEthereum ? 'WETH' : 'ETH'
+        })
       )
-      parts.push(`total from your balance: ${eth(this.amountWei + fee)} ETH`)
+      parts.push(this.$t('nova.spend.quoteTotal', { amount: eth(this.amountWei + fee) }))
       return parts.join(' · ')
     }
   },
@@ -222,7 +219,7 @@ export default {
         })
         this.amount = max > 0n ? fromWei(max.toString(), 'ether') : ''
         if (max === 0n) {
-          this.error = 'Nothing to send after fees'
+          this.error = this.$t('nova.spend.nothingAfterFees')
         }
       } catch (err) {
         this.error = err?.message || String(err)
@@ -271,12 +268,13 @@ export default {
         })
         this.done = {
           txHash,
+          // a translation key, so the message follows a language switch
           text:
             this.type === 'transfer'
-              ? 'Sent. The recipient sees it after their next sync.'
+              ? 'nova.spend.doneTransfer'
               : this.toEthereum
-                ? 'Withdrawal sent to the bridge. Complete it below once the validators have signed.'
-                : 'Withdrawn.'
+                ? 'nova.spend.doneWithdrawEthereum'
+                : 'nova.spend.doneWithdrawGnosis'
         }
         this.amount = ''
       } catch (err) {

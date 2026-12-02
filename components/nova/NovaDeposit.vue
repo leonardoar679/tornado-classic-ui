@@ -1,21 +1,21 @@
 <template>
   <div class="nova-form" data-test="nova_deposit">
     <div class="field">
-      <div class="label">Deposit from</div>
+      <div class="label">{{ $t('nova.deposit.from') }}</div>
       <div class="nova-choice">
         <label>
           <input v-model="source" type="radio" value="ethereum" :disabled="busy" />
-          ETH on Ethereum
+          {{ $t('nova.deposit.fromEthereum') }}
         </label>
         <label>
           <input v-model="source" type="radio" value="gnosis" :disabled="busy" />
-          WETH on Gnosis Chain
+          {{ $t('nova.deposit.fromGnosis') }}
         </label>
       </div>
     </div>
 
     <div class="field">
-      <div class="label">Amount (ETH)</div>
+      <div class="label">{{ $t('nova.deposit.amount') }}</div>
       <o-input
         v-model="amount"
         type="text"
@@ -24,26 +24,16 @@
         :disabled="busy"
         data-test="nova_deposit_amount"
       />
-      <p class="nova-muted">Up to 10 ETH per deposit (pool limit).</p>
+      <p class="nova-muted">{{ $t('nova.deposit.limit') }}</p>
     </div>
 
     <label v-if="source === 'ethereum'" class="nova-check">
       <input v-model="register" type="checkbox" :disabled="busy" />
-      Also register this wallet address with my Nova address, so others can send to it. This publicly links
-      the two.
+      {{ $t('nova.deposit.register') }}
     </label>
 
     <div class="nova-info">
-      <template v-if="source === 'ethereum'">
-        Your ETH crosses the Gnosis bridge to the pool, usually within 10–30 minutes; your balance updates
-        when it arrives. The proof is checked by the pool before anything is sent. If the bridged transaction
-        still failed on arrival, the pool would send the funds to the Tornado multisig rather than back to
-        you.
-      </template>
-      <template v-else>
-        Needs WETH and some xDAI for gas on Gnosis Chain, and a wallet RPC for Gnosis that does not block
-        Tornado Nova. Your balance updates right after the transaction.
-      </template>
+      {{ $t(source === 'ethereum' ? 'nova.deposit.infoEthereum' : 'nova.deposit.infoGnosis') }}
     </div>
 
     <o-button
@@ -53,13 +43,12 @@
       :loading="busy"
       data-test="nova_deposit_button"
       @click="submit"
-      >Deposit</o-button
+      >{{ $t('nova.deposit.button') }}</o-button
     >
     <p v-if="stepText" class="nova-muted nova-step" data-test="nova_deposit_step">{{ stepText }}</p>
     <p v-if="error" class="help is-danger" data-test="nova_deposit_error">{{ error }}</p>
     <p v-if="pendingDeposit" class="help is-info" data-test="nova_deposit_pending">
-      Bridging {{ pendingEth }} ETH (tx {{ shortHash(pendingDeposit.txHash) }}). Checking every minute; your
-      balance updates when it arrives on Gnosis Chain.
+      {{ $t('nova.deposit.pending', { amount: pendingEth, tx: shortHash(pendingDeposit.txHash) }) }}
     </p>
   </div>
 </template>
@@ -69,11 +58,11 @@ import { mapActions, mapState } from 'vuex'
 import { fromWei, toWei } from 'web3-utils'
 
 const STEPS = {
-  network: 'Switching wallet network…',
-  checks: 'Checking limits and balances…',
-  approve: 'Approve WETH in your wallet…',
-  proving: 'Generating the zero-knowledge proof and checking it with the pool…',
-  confirm: 'Confirm the deposit in your wallet…'
+  network: 'nova.deposit.stepNetwork',
+  checks: 'nova.deposit.stepChecks',
+  approve: 'nova.deposit.stepApprove',
+  proving: 'nova.deposit.stepProving',
+  confirm: 'nova.deposit.stepConfirm'
 }
 
 export default {
@@ -101,7 +90,7 @@ export default {
       return this.amountWei > 0n && !this.busy && this.status === 'ready'
     },
     stepText() {
-      return this.busy ? STEPS[this.action.step] : ''
+      return this.busy && STEPS[this.action.step] ? this.$t(STEPS[this.action.step]) : ''
     },
     pendingEth() {
       return this.pendingDeposit ? fromWei(this.pendingDeposit.amount, 'ether') : ''

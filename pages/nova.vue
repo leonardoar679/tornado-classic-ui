@@ -1,29 +1,23 @@
 <template>
   <div class="nova">
     <h1 class="title is-size-1 is-size-2-mobile is-spaced">Tornado Cash <span>Nova</span></h1>
-    <p class="nova-lead">
-      Deposit any amount of ETH, send it privately to other Nova users and withdraw to Ethereum or Gnosis
-      Chain. Nova runs on Gnosis Chain; deposits from and withdrawals to Ethereum use the Gnosis bridge.
-    </p>
+    <p class="nova-lead">{{ $t('nova.page.lead') }}</p>
 
     <div v-if="!ethAccount" class="box nova-unlock" data-test="nova_connect">
-      <h2 class="title is-5">Connect a wallet</h2>
-      <p>Connect the wallet you use for Nova to open your account.</p>
+      <h2 class="title is-5">{{ $t('nova.page.connectTitle') }}</h2>
+      <p>{{ $t('nova.page.connectText') }}</p>
       <ConnectButton data-test="button_connect" />
     </div>
 
     <div v-else-if="!isUnlocked" class="box nova-unlock" data-test="nova_unlock">
-      <h2 class="title is-5">Open your Nova account</h2>
-      <p>
-        Your wallet signs a message that derives your Nova key. This is not a transaction and costs nothing.
-        Accounts created in the original Nova app open here with the same wallet.
-      </p>
+      <h2 class="title is-5">{{ $t('nova.page.unlockTitle') }}</h2>
+      <p>{{ $t('nova.page.unlockText') }}</p>
       <o-button
         variant="primary"
         :loading="status === 'unlocking'"
         data-test="nova_unlock_button"
         @click="onUnlock"
-        >Sign to unlock</o-button
+        >{{ $t('nova.page.unlockButton') }}</o-button
       >
       <p v-if="error" class="help is-danger">{{ error }}</p>
     </div>
@@ -37,7 +31,7 @@
           <div class="tabs nova-tabs">
             <ul>
               <li v-for="tab in tabs" :key="tab.id" :class="{ 'is-active': activeTab === tab.id }">
-                <a :data-test="`nova_tab_${tab.id}`" @click="activeTab = tab.id">{{ tab.label }}</a>
+                <a :data-test="`nova_tab_${tab.id}`" @click="activeTab = tab.id">{{ $t(tab.label) }}</a>
               </li>
             </ul>
           </div>
@@ -69,9 +63,9 @@ export default {
     return {
       activeTab: 'deposit',
       tabs: [
-        { id: 'deposit', label: 'Deposit' },
-        { id: 'transfer', label: 'Transfer' },
-        { id: 'withdraw', label: 'Withdraw' }
+        { id: 'deposit', label: 'nova.page.tabDeposit' },
+        { id: 'transfer', label: 'nova.page.tabTransfer' },
+        { id: 'withdraw', label: 'nova.page.tabWithdraw' }
       ]
     }
   },
