@@ -1,5 +1,5 @@
 // Web Worker for Nova's CPU-heavy steps: building the 48k-leaf Merkle tree and trying to
-// decrypt every note. Loaded inline (blob: URL), which the page's CSP allows for workers.
+// decrypt every note. A same-origin worker script (the CSP allows worker-src 'self').
 import { decryptNotes } from './scan.js'
 import { buildTree, serializeTree } from './tree.js'
 

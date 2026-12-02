@@ -19,6 +19,7 @@
         <RouterLink to="/compliance" class="navbar-item" data-test="compliance_link">
           {{ $t('compliance') }}
         </RouterLink>
+        <RouterLink to="/nova" class="navbar-item" data-test="nova_link">Nova</RouterLink>
         <RouterLink to="/about" class="navbar-item" data-test="about_link">
           {{ $t('about') }}
         </RouterLink>

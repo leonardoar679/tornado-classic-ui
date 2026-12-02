@@ -13,7 +13,7 @@ async function getWorkerConstructor() {
   }
   if (WorkerConstructor === undefined) {
     try {
-      WorkerConstructor = (await import('./nova.worker.js?worker&inline')).default
+      WorkerConstructor = (await import('./nova.worker.js?worker')).default
     } catch (err) {
       console.warn('Nova workers unavailable, using the main thread:', err.message)
       WorkerConstructor = null
@@ -31,7 +31,11 @@ function runTask(worker, type, payload) {
       }
       data.error ? reject(new Error(data.error)) : resolve(data.result)
     }
-    worker.onerror = (event) => reject(new Error(event.message || 'Nova worker failed'))
+    worker.onerror = (event) => {
+      event.preventDefault?.()
+      const where = event.filename ? ` (${event.filename}:${event.lineno})` : ''
+      reject(new Error(`Nova worker failed: ${event.message || 'could not start'}${where}`))
+    }
     worker.postMessage({ id, type, payload })
   })
 }

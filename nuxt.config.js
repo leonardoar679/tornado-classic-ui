@@ -79,7 +79,7 @@ export default defineNuxtConfig({
         { charset: 'utf-8' },
         {
           'http-equiv': 'Content-Security-Policy',
-          content: `img-src 'self' data:;font-src ${fontSrc};style-src 'self' 'unsafe-inline';connect-src *;script-src 'self' 'unsafe-eval' 'unsafe-inline';default-src 'self';object-src 'none';base-uri 'none';child-src blob:;worker-src blob:;`
+          content: `img-src 'self' data:;font-src ${fontSrc};style-src 'self' 'unsafe-inline';connect-src *;script-src 'self' 'unsafe-eval' 'unsafe-inline';default-src 'self';object-src 'none';base-uri 'none';child-src blob:;worker-src 'self' blob:;`
         },
         {
           name: 'Referer-Policy',

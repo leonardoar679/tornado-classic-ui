@@ -59,6 +59,11 @@ export const SEO_PAGES = {
     description:
       'Prove the source of your funds: paste your Tornado Cash note to generate a report linking your deposit and withdrawal for exchanges or auditors.'
   },
+  '/nova': {
+    title: 'Tornado Cash Nova: Private Transfers of Any Amount',
+    description:
+      'Tornado Cash Nova on Gnosis Chain: deposit any amount of ETH, send it privately to other users with shielded transfers and withdraw to Ethereum or Gnosis.'
+  },
   '/governance': {
     title: 'Tornado Cash Governance: TORN DAO Proposals and Voting',
     description:

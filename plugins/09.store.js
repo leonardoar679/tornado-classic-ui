@@ -10,6 +10,7 @@ import * as gasPrices from '@/store/gasPrices.js'
 import * as loading from '@/store/loading.js'
 import * as metamask from '@/store/metamask.js'
 import * as notice from '@/store/notice.js'
+import * as nova from '@/store/nova.js'
 import * as price from '@/store/price.js'
 import * as relayer from '@/store/relayer.js'
 import * as settings from '@/store/settings.js'
@@ -55,6 +56,7 @@ export default defineNuxtPlugin((nuxtApp) => {
       loading: ns(loading),
       metamask: ns(metamask),
       notice: ns(notice),
+      nova: ns(nova),
       price: ns(price),
       relayer: ns(relayer),
       settings: ns(settings),

@@ -2,7 +2,7 @@
 /**
  * Tornado Nova core: Poseidon, account keys, UTXOs, transaction building and proofs.
  *
- * The "live pool" tests prove transactions with the official artifacts in static/nova and
+ * The "live pool" tests prove transactions with the official artifacts in static/nova-circuits and
  * ask the real TornadoPool on Gnosis Chain whether it accepts them, via eth_call only:
  * nothing is broadcast and no funds are involved.
  */
@@ -11,11 +11,12 @@ import Jszip from 'jszip'
 import { mnemonicToEntropy } from '@scure/bip39'
 import { wordlist } from '@scure/bip39/wordlists/english'
 import { decodeParameters } from 'web3-eth-abi'
+import { sign } from 'web3-eth-accounts'
 import { beforeAll, describe, expect, it } from 'vitest'
 
 import networkConfig from '@/networkConfig.js'
 import { createWeb3 } from '@/utils/web3.js'
-import { FIELD_SIZE, NOVA_POOL, NOVA_ZERO_VALUE } from '@/services/nova/constants.js'
+import { FIELD_SIZE, NOVA_POOL, NOVA_SIGN_MESSAGE, NOVA_ZERO_VALUE } from '@/services/nova/constants.js'
 import { poseidon } from '@/services/nova/poseidon.js'
 import {
   Keypair,
@@ -62,6 +63,21 @@ describe('Nova account key', () => {
     const sig = '0x' + 'ab'.repeat(65)
     expect(privateKeyFromSignature(sig)).toBe(privateKeyFromSignature(sig))
     expect(privateKeyFromSignature(sig)).not.toBe(privateKeyFromSignature('0x' + 'ac'.repeat(65)))
+  })
+
+  it('keeps deriving the same account for a known wallet (regression vector)', () => {
+    // Hardhat account #0 signs the Nova message (RFC 6979: deterministic). The browser
+    // build derived this same address. A change here would lock users out of their notes.
+    const { signature } = sign(
+      NOVA_SIGN_MESSAGE,
+      '0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80'
+    )
+    expect(signature).toBe(
+      '0x0b1c50a91b167f5f560e0cabc7b7d1631594eb371f56c5b8f5e4b9bcce323b7500d9ae195a294df37541745c7f2aa91f20401429589450f6d00f49d1d3d744aa1c'
+    )
+    expect(Keypair.fromSignature(signature).address()).toBe(
+      '0x298c06a2854af344fdcd4eb8b69bd1af2360311c5bb7d5dd44c107a70cbfca482b8bc7f65c12e866d2fedd8aa9e6ad28897dbceac42dc82299eb6b651f15c773'
+    )
   })
 
   it('exposes a 130-char address that round-trips to a public-only keypair', () => {
@@ -117,7 +133,7 @@ describe('Nova transactions against the live pool (Gnosis Chain, eth_call only)'
   let root
 
   const loadArtifact = async (name) => {
-    const zip = await Jszip.loadAsync(fs.readFileSync(`static/nova/${name}.zip`))
+    const zip = await Jszip.loadAsync(fs.readFileSync(`static/nova-circuits/${name}.zip`))
     return zip.file(name).async('uint8array')
   }
   const proveLocal = async (input, inputCount) => prove(input, inputCount, files[inputCount])

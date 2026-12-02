@@ -1,7 +1,7 @@
 /**
  * Groth16 proving for Nova's transaction2 / transaction16 circuits (snarkjs 0.7).
  *
- * static/nova/transaction{2,16}.{wasm,zkey}.zip are the official artifacts, byte for byte
+ * static/nova-circuits/transaction{2,16}.{wasm,zkey}.zip are the official artifacts, byte for byte
  * the files the original app serves from IPFS (nova.tornadocash.eth): their verification
  * keys are the ones in the verifier contracts deployed on Gnosis Chain. They cannot be
  * rebuilt: the trusted setup included a random contribution.
@@ -34,9 +34,9 @@ async function loadArtifacts(inputCount) {
     const { download } = await import('@/store/snark.js')
     const get = (kind) =>
       download({
-        name: `nova/transaction${inputCount}.${kind}.zip`,
+        name: `nova-circuits/transaction${inputCount}.${kind}.zip`,
         contentType: 'uint8array',
-        eventName: 'nova'
+        eventName: 'nova-circuits'
       })
     artifacts[inputCount] = Promise.all([get('wasm'), get('zkey')]).catch((err) => {
       delete artifacts[inputCount]

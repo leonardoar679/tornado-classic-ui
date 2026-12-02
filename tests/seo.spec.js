@@ -146,7 +146,13 @@ describe('robots.txt and sitemap.xml', () => {
     const sitemap = buildSitemapXml()
     const locs = [...sitemap.matchAll(/<loc>(.*?)<\/loc>/g)].map((m) => m[1])
 
-    expect(locs).toEqual([`${SITE}/`, `${SITE}/about`, `${SITE}/compliance`, `${SITE}/governance`])
+    expect(locs).toEqual([
+      `${SITE}/`,
+      `${SITE}/about`,
+      `${SITE}/compliance`,
+      `${SITE}/nova`,
+      `${SITE}/governance`
+    ])
     expect(buildRobotsTxt()).toContain(`Sitemap: ${SITE}/sitemap.xml`)
     expect(buildRobotsTxt()).toMatch(/^User-agent: \*\nAllow: \//)
   })
