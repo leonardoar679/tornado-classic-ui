@@ -276,6 +276,7 @@
   "relayerError": "Selected relayer could not sent your tx. Please try again or choose a different relayer in settings.",
   "relayerIsNotResponding": "El retransmisor no responde. Por favor pruebe de nuevo o pruebe un retransmisor diferente en configuración.",
   "transactionFailed": "Transacción fallida",
+  "transactionStatusUnknown": "Aún no se pudo confirmar el estado de la transacción. Compruébalo en el explorador de bloques antes de reintentar.",
   "none": "ninguno",
   "queued": "En cola",
   "proposal": {

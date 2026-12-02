@@ -276,6 +276,7 @@
   "relayerError": "Selected relayer could not sent your tx. Please try again or choose a different relayer in settings.",
   "relayerIsNotResponding": "Le Relais ne répond pas. Veuillez réessayer ou choisir un relais différent dans les réglages.",
   "transactionFailed": "Transaction échouée",
+  "transactionStatusUnknown": "Impossible de confirmer le statut de la transaction pour le moment. Vérifiez-le sur l’explorateur de blocs avant de réessayer.",
   "none": "aucun",
   "queued": "En attente",
   "proposal": {
