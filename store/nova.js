@@ -78,7 +78,9 @@ export const state = () => ({
   // withdrawals to Ethereum: { txHash, amount, recipient, addedAt, status, claimTxHash }
   // status: signing (bridge validators) | ready (can be completed) | claimed | error
   claims: [],
-  notes: [] // { index, amount, spent, transactionHash } the account's notes, newest first
+  notes: [], // { index, amount, spent, transactionHash } the account's notes, newest first
+  // is the wallet address linked to this Nova account (others can send to the 0x address)?
+  registration: { status: 'unknown', error: '' } // unknown | checking | linked | other | none | error
 })
 
 export const getters = {
@@ -130,6 +132,9 @@ export const mutations = {
   SET_NOTES(state, notes) {
     state.notes = notes
   },
+  SET_REGISTRATION(state, registration) {
+    state.registration = { error: '', ...registration }
+  },
   UPDATE_CLAIM(state, { txHash, ...changes }) {
     state.claims = state.claims.map((c) => (c.txHash === txHash ? { ...c, ...changes } : c))
   },
@@ -146,7 +151,8 @@ export const mutations = {
       action: null,
       pendingDeposit: null,
       claims: [],
-      notes: []
+      notes: [],
+      registration: { status: 'unknown', error: '' }
     })
   }
 }
@@ -314,6 +320,9 @@ export const actions = {
       const txHash = await dispatch('sendWalletTransaction', { tx, chainId, gas, watcherParams })
 
       if (source === 'ethereum') {
+        if (register) {
+          commit('SET_REGISTRATION', { status: 'linked' })
+        }
         commit('SET_PENDING_DEPOSIT', { txHash, amount: amount.toString(), balanceBefore, since: Date.now() })
         dispatch('watchBridge')
       } else {
@@ -444,7 +453,7 @@ export const actions = {
         if (/^0x[0-9a-fA-F]{128}$/.test(value)) {
           recipientKeypair = Keypair.fromAddress(value)
         } else if (/^0x[0-9a-fA-F]{40}$/.test(value)) {
-          recipientKeypair = await findRegisteredKeypair(value, rootGetters['relayer/ethProvider'])
+          recipientKeypair = await findRegisteredKeypair(value)
           if (!recipientKeypair) {
             throw new Error(
               'This Ethereum address has no Nova account registered. Ask for their Nova address.'
@@ -541,6 +550,55 @@ export const actions = {
       }
       await dispatch('refresh')
       return { txHash, fee, l1Fee }
+    } finally {
+      commit('SET_ACTION', null)
+    }
+  },
+
+  /**
+   * Whether the wallet address is registered to this Nova account. Reads all registrations
+   * (cached after the first time), so it runs on request only.
+   */
+  async checkRegistration({ commit, state }) {
+    const keypair = session.keypair
+    if (!keypair || !state.owner) {
+      return
+    }
+    commit('SET_REGISTRATION', { status: 'checking' })
+    try {
+      const { findRegisteredKeypair } = await import('@/services/nova/registrations.js')
+      const registered = await findRegisteredKeypair(state.owner)
+      const status = !registered ? 'none' : registered.address() === keypair.address() ? 'linked' : 'other'
+      commit('SET_REGISTRATION', { status })
+    } catch (err) {
+      commit('SET_REGISTRATION', { status: 'error', error: err.message })
+    }
+  },
+
+  /** Links the wallet address to this Nova account on Ethereum (L1Unwrapper.register). */
+  async register({ commit, dispatch, state }) {
+    const keypair = session.keypair
+    if (!keypair) {
+      throw new Error('Open your Nova account first')
+    }
+    const { encodeRegistration } = await import('@/services/nova/deposit.js')
+    commit('SET_ACTION', { type: 'register', step: 'network' })
+    try {
+      await dispatch('ensureWalletChain', NOVA_L1_CHAIN_ID)
+      const tx = {
+        to: NOVA_L1_UNWRAPPER,
+        data: encodeRegistration({ owner: state.owner, keypair }),
+        value: '0x0'
+      }
+      commit('SET_ACTION', { type: 'register', step: 'confirm' })
+      const gas = await dispatch('estimateGas', { tx, chainId: NOVA_L1_CHAIN_ID })
+      await dispatch('sendWalletTransaction', {
+        tx,
+        chainId: NOVA_L1_CHAIN_ID,
+        gas,
+        watcherParams: { title: 'novaRegistering', successTitle: 'novaRegistered' }
+      })
+      commit('SET_REGISTRATION', { status: 'linked' })
     } finally {
       commit('SET_ACTION', null)
     }

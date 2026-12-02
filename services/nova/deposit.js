@@ -82,6 +82,15 @@ export function encodeEthereumDeposit({ args, extData, register = false, owner, 
   return encodeFunctionCall(WRAP_AND_RELAY_ABI, [NOVA_POOL, encodeTransactData({ args, extData }), account])
 }
 
+const REGISTER_ABI = { name: 'register', type: 'function', inputs: [ACCOUNT_TUPLE] }
+
+/**
+ * Calldata for L1Unwrapper.register: publicly links `owner` (must be the sender) to the
+ * Nova address, so others can send to the 0x address.
+ */
+export const encodeRegistration = ({ owner, keypair }) =>
+  encodeFunctionCall(REGISTER_ABI, [{ owner, publicKey: keypair.address() }])
+
 /** Whether the Ethereum Omnibridge accepts this amount of WETH now (daily and per-tx limits). */
 export async function isWithinBridgeLimit(ethWeb3, amount) {
   const bridge = new ethWeb3.eth.Contract(OMNIBRIDGE_LIMIT_ABI, OMNIBRIDGE_L1)

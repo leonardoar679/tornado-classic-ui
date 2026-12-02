@@ -44,6 +44,13 @@ export function getNovaCallRpcUrls() {
   return urls.length ? urls : configuredRpcUrls()
 }
 
+/** Ethereum RPCs in the configured order (keyed providers, which serve 10k-block log ranges, first). */
+export function getEthereumRpcUrls() {
+  return Object.values(networkConfig.netId1.rpcUrls)
+    .map((rpc) => rpc.url)
+    .filter((url) => url && !/undefined|null/.test(url))
+}
+
 async function rpcCall(url, method, params) {
   const response = await fetch(url, {
     method: 'POST',
@@ -52,7 +59,9 @@ async function rpcCall(url, method, params) {
     signal: AbortSignal.timeout(60000)
   })
   if (!response.ok) {
-    throw new Error(`HTTP ${response.status}`)
+    const err = new Error(`HTTP ${response.status}`)
+    err.isRateLimit = response.status === 429
+    throw err
   }
   const json = await response.json()
   if (json.error) {
@@ -77,47 +86,64 @@ export async function getBlockNumber(urls = getNovaRpcUrls()) {
 }
 
 /**
- * All logs for `topic` from the pool between fromBlock and toBlock (inclusive).
+ * All logs of `address` matching `topics` between fromBlock and toBlock (inclusive).
+ *
+ * A node error ("range too large", "invalid params", result too big) or a timeout retries a
+ * smaller range on the same node, down to `minRange`; below that, or on a transport failure,
+ * the next node is tried. HTTP 429 waits and retries the same node a few times first.
  * @param {(progress: {fromBlock: number, toBlock: number, count: number}) => void} [onProgress]
  */
-export async function fetchPoolLogs({ topic, fromBlock, toBlock, urls = getNovaRpcUrls(), onProgress }) {
+export async function fetchLogs({
+  address = NOVA_POOL,
+  topics,
+  fromBlock,
+  toBlock,
+  urls = getNovaRpcUrls(),
+  maxRange = MAX_RANGE,
+  minRange = MIN_RANGE,
+  label = 'Nova events from Gnosis Chain',
+  onProgress
+}) {
   const logs = []
-  let range = MAX_RANGE
+  let range = maxRange
   let urlIndex = 0
+  let rateLimited = 0
   let from = fromBlock
 
   while (from <= toBlock) {
     const to = Math.min(from + range - 1, toBlock)
     try {
       const chunk = await rpcCall(urls[urlIndex], 'eth_getLogs', [
-        {
-          address: NOVA_POOL,
-          topics: [topic],
-          fromBlock: '0x' + from.toString(16),
-          toBlock: '0x' + to.toString(16)
-        }
+        { address, topics, fromBlock: '0x' + from.toString(16), toBlock: '0x' + to.toString(16) }
       ])
       logs.push(...chunk)
       onProgress?.({ fromBlock, toBlock: to, count: logs.length })
       from = to + 1
+      rateLimited = 0
       // one dense stretch should not slow down the rest
-      range = Math.min(MAX_RANGE, range * 2)
+      range = Math.min(maxRange, range * 2)
     } catch (err) {
-      // a node error ("range too large", "invalid params", result too big, timeout): retry a
-      // smaller range on the same node; a transport failure: try the next node
-      const shrinkable = (err.isNodeError || err.name === 'TimeoutError') && range > MIN_RANGE
+      if (err.isRateLimit && rateLimited < 3) {
+        await new Promise((resolve) => setTimeout(resolve, 1000 * 2 ** rateLimited++))
+        continue
+      }
+      const shrinkable = (err.isNodeError || err.name === 'TimeoutError') && range > minRange
       if (shrinkable) {
-        range = Math.max(MIN_RANGE, Math.floor(range / 4))
+        range = Math.max(minRange, Math.floor(range / 4))
       } else if (urlIndex < urls.length - 1) {
         urlIndex++
-        range = MAX_RANGE
+        range = maxRange
+        rateLimited = 0
       } else {
-        throw new Error(`Could not read Nova events from Gnosis Chain: ${err.message}`)
+        throw new Error(`Could not read ${label}: ${err.message}`)
       }
     }
   }
   return logs
 }
+
+/** All logs for `topic` from the pool between fromBlock and toBlock (inclusive). */
+export const fetchPoolLogs = ({ topic, ...options }) => fetchLogs({ topics: [topic], ...options })
 
 export function parseCommitmentLog(log) {
   const [commitment, index, encryptedOutput] = Object.values(

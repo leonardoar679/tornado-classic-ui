@@ -16,6 +16,7 @@ import { NOVA_L1_UNWRAPPER, NOVA_POOL, withGasMargin } from '@/services/nova/con
 import {
   buildDeposit,
   encodeEthereumDeposit,
+  encodeRegistration,
   encodeTransact,
   encodeWethApproval,
   isWithinBridgeLimit
@@ -96,6 +97,23 @@ describe('Nova deposit (live contracts, eth_call only)', () => {
     await expect(
       buildDeposit({ keypair: new Keypair(), amount: 11n * 10n ** 18n, proveFn: proveLocal })
     ).rejects.toThrow(/at most 10 ETH/)
+  }, 60000)
+
+  it('encodes a registration L1Unwrapper accepts from the owner only (eth_call)', async () => {
+    const owner = '0x00000000000000000000000000000000000d3a05'
+    const keypair = new Keypair()
+    const data = encodeRegistration({ owner, keypair })
+
+    expect(data.slice(0, 10)).toBe(keccak256('register((address,bytes))').slice(0, 10))
+    expect(data).toContain(keypair.address().slice(2))
+    expect((await ethRpc('eth_call', { from: owner, to: NOVA_L1_UNWRAPPER, data })).error).toBeUndefined()
+    // "only owner can be registered"
+    const other = await ethRpc('eth_call', {
+      from: '0x000000000000000000000000000000000000bEEF',
+      to: NOVA_L1_UNWRAPPER,
+      data
+    })
+    expect(other.error?.message).toMatch(/revert/)
   }, 60000)
 
   it('reads the Omnibridge limits', async () => {

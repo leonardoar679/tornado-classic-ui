@@ -99,7 +99,8 @@ export async function retryRead(fn, label, attempts = 3) {
     } catch (err) {
       lastError = err
       if (attempt < attempts) {
-        await new Promise((resolve) => setTimeout(resolve, 1000 * attempt))
+        // exponential backoff (1, 2, 4, 8 s...): rate limits last a few seconds
+        await new Promise((resolve) => setTimeout(resolve, 1000 * 2 ** (attempt - 1)))
       }
     }
   }

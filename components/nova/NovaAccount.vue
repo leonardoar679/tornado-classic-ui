@@ -24,6 +24,45 @@
       <o-button size="small" outlined @click="copyAddress">{{ copied ? 'Copied' : 'Copy address' }}</o-button>
     </div>
 
+    <div class="field nova-registration" data-test="nova_registration">
+      <div class="label">Receive at your wallet address</div>
+      <p class="nova-muted">
+        <template v-if="registration.status === 'linked'">
+          Linked: others can send privately to {{ shortOwner }}.
+        </template>
+        <template v-else-if="registration.status === 'none'">
+          Not linked. Linking lets others send to {{ shortOwner }} instead of the long Nova address, and
+          publicly ties that address to this Nova account (an Ethereum transaction, ~30k gas).
+        </template>
+        <template v-else-if="registration.status === 'other'">
+          {{ shortOwner }} is linked to a different Nova account; transfers to it go there. Share the Nova
+          address above instead.
+        </template>
+        <template v-else-if="registration.status === 'checking'">Checking registrations…</template>
+        <template v-else-if="registration.status === 'error'">{{ registration.error }}</template>
+        <template v-else>Others can send to {{ shortOwner }} if it is linked to this account.</template>
+      </p>
+      <o-button
+        v-if="['unknown', 'error'].includes(registration.status)"
+        size="small"
+        outlined
+        data-test="nova_registration_check"
+        @click="checkRegistration"
+        >Check</o-button
+      >
+      <o-button
+        v-if="registration.status === 'none'"
+        size="small"
+        outlined
+        :loading="action?.type === 'register'"
+        :disabled="Boolean(action)"
+        data-test="nova_registration_link"
+        @click="onRegister"
+        >Link address</o-button
+      >
+      <p v-if="registerError" class="help is-danger">{{ registerError }}</p>
+    </div>
+
     <div v-if="notes.length" class="field nova-notes" data-test="nova_notes">
       <div class="label">Your notes</div>
       <ul>
@@ -72,7 +111,7 @@ const STAGES = {
 export default {
   name: 'NovaAccount',
   data() {
-    return { copied: false, showAllNotes: false }
+    return { copied: false, showAllNotes: false, registerError: '' }
   },
   computed: {
     ...mapState('nova', [
@@ -84,9 +123,14 @@ export default {
       'noteCount',
       'lastBlock',
       'progress',
-      'notes'
+      'notes',
+      'registration',
+      'action'
     ]),
     ...mapGetters('nova', ['isBusy']),
+    shortOwner() {
+      return this.owner ? `${this.owner.slice(0, 6)}…${this.owner.slice(-4)}` : 'your address'
+    },
     shownNotes() {
       return this.showAllNotes ? this.notes : this.notes.slice(0, 8)
     },
@@ -104,7 +148,15 @@ export default {
     }
   },
   methods: {
-    ...mapActions('nova', ['refresh', 'lock']),
+    ...mapActions('nova', ['refresh', 'lock', 'checkRegistration', 'register']),
+    async onRegister() {
+      this.registerError = ''
+      try {
+        await this.register()
+      } catch (err) {
+        this.registerError = err?.message || String(err)
+      }
+    },
     eth(wei) {
       return Number(fromWei(String(wei), 'ether')).toLocaleString('en-US', { maximumFractionDigits: 6 })
     },
