@@ -157,38 +157,73 @@ async function getAllRegisters(fromBlock) {
   }
 }
 
+async function withRetry(fn, attempts = 3) {
+  let lastError
+  for (let i = 0; i < attempts; i++) {
+    try {
+      return await fn()
+    } catch (err) {
+      lastError = err
+      if (i < attempts - 1) {
+        await new Promise((resolve) => setTimeout(resolve, 1000 * (i + 1)))
+      }
+    }
+  }
+  throw lastError
+}
+
+/**
+ * Pages a blockNumber-ordered entity in chunks of `first`. On a page that keeps
+ * failing, returns what was fetched so far (complete for blocks < nextBlock)
+ * instead of discarding it — callers resume from nextBlock rather than
+ * re-downloading tens of thousands of events.
+ */
+async function paginateByBlock(fetchPage, fromBlock) {
+  let items = []
+
+  while (true) {
+    let result
+    try {
+      result = await withRetry(() => fetchPage(fromBlock))
+    } catch (err) {
+      console.warn(`graph pagination stopped at block ${fromBlock}:`, err?.message)
+      return { items, complete: false, nextBlock: fromBlock }
+    }
+
+    if (isEmptyArray(result)) {
+      break
+    }
+
+    if (result.length < first) {
+      items = items.concat(result)
+      break
+    }
+
+    const [lastEvent] = result.slice(-1)
+
+    // the last block may be cut off mid-page; re-fetch it in full next round
+    result = result.filter((e) => e.blockNumber !== lastEvent.blockNumber)
+    fromBlock = Number(lastEvent.blockNumber)
+
+    items = items.concat(result)
+  }
+
+  return { items, complete: true, nextBlock: fromBlock }
+}
+
 async function getAllDeposits({ currency, amount, fromBlock, netId }) {
   try {
-    let deposits = []
+    const {
+      items: deposits,
+      complete,
+      nextBlock
+    } = await paginateByBlock(
+      (block) => getDeposits({ currency, amount, fromBlock: block, netId }),
+      fromBlock
+    )
 
-    while (true) {
-      let result = await getDeposits({ currency, amount, fromBlock, netId })
-
-      if (isEmptyArray(result)) {
-        break
-      }
-
-      if (result.length < first) {
-        deposits = deposits.concat(result)
-        break
-      }
-
-      const [lastEvent] = result.slice(-1)
-
-      result = result.filter((e) => e.blockNumber !== lastEvent.blockNumber)
-      fromBlock = Number(lastEvent.blockNumber)
-
-      deposits = deposits.concat(result)
-    }
-
-    if (!deposits) {
-      return {
-        lastSyncBlock: '',
-        events: []
-      }
-    }
-
-    const lastSyncBlock = await getMeta({ netId })
+    // Partial result: everything below nextBlock is complete, continue from there.
+    const lastSyncBlock = complete ? ((await getMeta({ netId })) ?? nextBlock) : nextBlock
 
     const data = deposits.map((e) => ({
       timestamp: e.timestamp,
@@ -266,14 +301,29 @@ async function getRegisters(fromBlock) {
   return data.relayers
 }
 
+// errorPolicy 'all' resolves failed queries (rate limit, indexer error) with
+// `error` instead of throwing. Treating that as an empty page would end the
+// pagination early and silently drop every event after it.
+function assertQueryOk({ data, error, errors }, entity) {
+  if (data?.[entity]) {
+    return
+  }
+  const err = error || errors?.[0]
+  if (err) {
+    throw new Error(err.message || String(err))
+  }
+}
+
 async function getDeposits({ currency, amount, fromBlock, netId }) {
-  const { data } = await client.query({
+  const result = await client.query({
     context: {
       chainId: netId
     },
     query: gql(GET_DEPOSITS),
     variables: { currency, amount: String(amount), first, fromBlock }
   })
+  assertQueryOk(result, 'deposits')
+  const { data } = result
 
   if (!data) {
     return []
@@ -284,36 +334,16 @@ async function getDeposits({ currency, amount, fromBlock, netId }) {
 
 async function getAllWithdrawals({ currency, amount, fromBlock, netId }) {
   try {
-    let withdrawals = []
+    const {
+      items: withdrawals,
+      complete,
+      nextBlock
+    } = await paginateByBlock(
+      (block) => getWithdrawals({ currency, amount, fromBlock: block, netId }),
+      fromBlock
+    )
 
-    while (true) {
-      let result = await getWithdrawals({ currency, amount, fromBlock, netId })
-
-      if (isEmptyArray(result)) {
-        break
-      }
-
-      if (result.length < first) {
-        withdrawals = withdrawals.concat(result)
-        break
-      }
-
-      const [lastEvent] = result.slice(-1)
-
-      result = result.filter((e) => e.blockNumber !== lastEvent.blockNumber)
-      fromBlock = Number(lastEvent.blockNumber)
-
-      withdrawals = withdrawals.concat(result)
-    }
-
-    if (!withdrawals) {
-      return {
-        lastSyncBlock: '',
-        events: []
-      }
-    }
-
-    const lastSyncBlock = await getMeta({ netId })
+    const lastSyncBlock = complete ? ((await getMeta({ netId })) ?? nextBlock) : nextBlock
 
     const data = withdrawals.map((e) => ({
       to: e.to,
@@ -339,13 +369,15 @@ async function getAllWithdrawals({ currency, amount, fromBlock, netId }) {
 }
 
 async function getWithdrawals({ currency, amount, fromBlock, netId }) {
-  const { data } = await client.query({
+  const result = await client.query({
     context: {
       chainId: netId
     },
     query: gql(GET_WITHDRAWALS),
     variables: { currency, amount: String(amount), fromBlock, first }
   })
+  assertQueryOk(result, 'withdrawals')
+  const { data } = result
 
   if (!data) {
     return []
