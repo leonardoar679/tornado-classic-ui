@@ -550,7 +550,8 @@ const actions = {
       100: {
         chainId: '0x64',
         chainName: 'Gnosis',
-        rpcUrls: ['https://rpc.gnosischain.com'],
+        // rpc.gnosischain.com rejects transactions to Tornado contracts ("Recipient ... is blocked")
+        rpcUrls: ['https://gnosis-rpc.publicnode.com'],
         nativeCurrency: {
           name: 'xDAI',
           symbol: 'xDAI',
