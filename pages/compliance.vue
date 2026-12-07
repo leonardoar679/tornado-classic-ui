@@ -303,7 +303,14 @@ export default {
           const event = await this.$store.dispatch('application/loadDepositEvent', { withdrawNote })
 
           if (!event) {
-            throw new Error('thereIsNoRelatedDeposit')
+            // "not found" or "the pool's deposits did not all load": only one means a bad note
+            const error = new Error('thereIsNoRelatedDeposit')
+            error.text = await this.$store.dispatch('application/missingDepositMessage', {
+              currency,
+              amount,
+              netId: Number(noteNetId)
+            })
+            throw error
           }
 
           const { timestamp, txHash, isSpent } = event
@@ -356,7 +363,7 @@ export default {
           if (!expected.includes(e.message)) {
             console.error(e)
           }
-          this.error = { type: 'is-warning', msg: this.$t(e.message) }
+          this.error = { type: 'is-warning', msg: e.text || this.$t(e.message) }
         } finally {
           this.$store.dispatch('loading/disable')
         }

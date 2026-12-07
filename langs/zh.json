@@ -163,6 +163,7 @@
   "failToGenerateNote": "无法生成凭证",
   "invalidRoot": "合约树异常",
   "failedToFetchAllDepositEvents": "无法从合约中取得所有存款事件",
+  "depositsNotFullyLoaded": "该池的 {total} 笔存款中只加载到 {loaded} 笔，暂时无法核对此凭证。这并不表示凭证无效：事件索引服务可能暂时不可用或有延迟（新存款可能需要几分钟才会出现）。请稍后重试，或在设置中选择其他 RPC。",
   "unknownError": "未知错误",
   "unitInvalidValue": "[ethjs-unit] 将数字 {value} 转换为 wei 时，出现无效值",
   "tooManyDecimalPoints": "[ethjs-unit] 将数字 {value} 转换为 wei 时, 小数点过多",

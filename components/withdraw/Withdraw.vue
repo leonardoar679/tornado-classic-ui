@@ -321,7 +321,14 @@ export default {
             const event = await this.$store.dispatch('application/loadDepositEvent', { withdrawNote })
 
             if (!event) {
-              throw new Error(this.$t('thereIsNoRelatedDeposit'))
+              // "not found" or "the pool's deposits did not all load": only one means a bad note
+              throw new Error(
+                await this.$store.dispatch('application/missingDepositMessage', {
+                  currency,
+                  amount,
+                  netId: Number(noteNetId)
+                })
+              )
             }
 
             const { timestamp, txHash, isSpent, depositsPast = 0 } = event

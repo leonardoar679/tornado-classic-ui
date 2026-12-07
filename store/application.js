@@ -723,14 +723,52 @@ const actions = {
       console.error(`Method checkSpentEventFromNullifier has error: ${err.message}`)
     }
   },
-  async checkRoot({ getters }, { root, parsedNote }) {
+  async checkRoot({ getters, dispatch }, { root, parsedNote, loaded }) {
     const contractInstance = getters.instanceContract(parsedNote)
 
     const isKnownRoot = await contractInstance.methods.isKnownRoot(root).call()
 
     if (!isKnownRoot) {
-      throw new Error(this.app.i18n.t('invalidRoot'))
+      // almost always deposits that did not load, which "Invalid Root" did not tell anyone
+      const incomplete =
+        loaded == null ? null : await dispatch('incompleteDepositsMessage', { ...parsedNote, loaded })
+      throw Object.assign(new Error(incomplete || this.app.i18n.t('invalidRoot')), {
+        expected: Boolean(incomplete)
+      })
     }
+  },
+  /**
+   * The message for a pool whose deposits did not all load (`loaded` below the contract's
+   * count), or null. The Graph can be down or a few minutes behind a new deposit; telling
+   * the user the note is invalid would be wrong, and alarming.
+   */
+  async incompleteDepositsMessage({ dispatch }, { currency, amount, netId, loaded }) {
+    const { nextDepositIndex } = await dispatch('getLastDepositIndex', { currency, amount, netId })
+    if (nextDepositIndex == null || Number(loaded) >= Number(nextDepositIndex)) {
+      return null
+    }
+    return this.app.i18n.t('depositsNotFullyLoaded', {
+      loaded: Number(loaded),
+      total: Number(nextDepositIndex)
+    })
+  },
+  /** Why a note's deposit was not found: the pool's deposits did not all load, or it is not there. */
+  async missingDepositMessage({ dispatch }, { currency, amount, netId }) {
+    try {
+      const synced = await dispatch('updateEvents', { currency, amount, netId, type: eventsType.DEPOSIT })
+      const message = await dispatch('incompleteDepositsMessage', {
+        currency,
+        amount,
+        netId,
+        loaded: synced?.events?.length ?? 0
+      })
+      if (message) {
+        return message
+      }
+    } catch (err) {
+      console.warn('missingDepositMessage:', err.message)
+    }
+    return this.app.i18n.t('thereIsNoRelatedDeposit')
   },
   async buildTree({ dispatch }, { currency, amount, netId, commitmentHex }) {
     const treeInstanceName = `${currency}_${amount}`
@@ -760,7 +798,7 @@ const actions = {
     }
 
     const root = toFixedHex(tree.root)
-    await dispatch('checkRoot', { root, parsedNote: params })
+    await dispatch('checkRoot', { root, parsedNote: params, loaded: tree.elements.length })
 
     await treeService.saveTree({ tree })
 
@@ -836,7 +874,9 @@ const actions = {
       // Prefer the cheap deposit lookup before building a full merkle tree.
       const depositEvent = await dispatch('loadDepositEvent', { withdrawNote: note })
       if (!depositEvent) {
-        throw new Error(this.app.i18n.t('thereIsNoRelatedDeposit'))
+        throw Object.assign(new Error(await dispatch('missingDepositMessage', parsedNote)), {
+          expected: true
+        })
       }
 
       // loadDepositEvent already ran the (withdrawal-events based) spent check
@@ -863,6 +903,7 @@ const actions = {
     } catch (e) {
       const message = e?.message || String(e)
       const expected =
+        e?.expected ||
         message === this.app.i18n.t('thereIsNoRelatedDeposit') ||
         message === this.app.i18n.t('noteHasBeenSpent') ||
         /no related deposit|already spent|Index out of bounds/i.test(message)

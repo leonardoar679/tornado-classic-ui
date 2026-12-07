@@ -163,6 +163,7 @@
   "failToGenerateNote": "Fallo generando ticket",
   "invalidRoot": "Raíz Inválida",
   "failedToFetchAllDepositEvents": "Fallo obteniendo todos los eventos de depósito del contrato",
+  "depositsNotFullyLoaded": "Solo se pudieron cargar {loaded} de los {total} depósitos de este pool, así que todavía no se puede comprobar el ticket. Eso no significa que el ticket no sea válido: el indexador de eventos puede no estar disponible o ir con retraso (un depósito nuevo puede tardar unos minutos en aparecer). Inténtalo más tarde o elige otro RPC en Configuración.",
   "unknownError": "Error desconocido",
   "unitInvalidValue": "[ethjs-unit] en la conversión del número {value} a wei, valor inválido",
   "tooManyDecimalPoints": "[ethjs-unit] en la conversión del número {value} a wei, demasiados puntos decimales",

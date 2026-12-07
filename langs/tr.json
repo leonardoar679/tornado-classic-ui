@@ -163,6 +163,7 @@
   "failToGenerateNote": "Not dönüştürme hatası",
   "invalidRoot": "Geçersiz Root",
   "failedToFetchAllDepositEvents": "Sözleşme ile para yatırma gerçekleşmedi.",
+  "depositsNotFullyLoaded": "Bu havuzun {total} yatırımından yalnızca {loaded} tanesi yüklenebildi, bu yüzden not henüz kontrol edilemiyor. Bu, notun geçersiz olduğu anlamına gelmez: olay dizinleyicisi kullanılamıyor veya geride olabilir (yeni bir yatırımın görünmesi birkaç dakika sürebilir). Daha sonra tekrar deneyin veya Ayarlar'dan başka bir RPC seçin.",
   "unknownError": "Bilinmeyen hata",
   "unitInvalidValue": "[ethjs-unit] sayıyı {value} wei’ye dönüştürürken geçersiz değer oluştu",
   "tooManyDecimalPoints": "[ethjs-unit] sayıyı {value} wei’ye dönüştürürken çok fazla ondalık oluştu",

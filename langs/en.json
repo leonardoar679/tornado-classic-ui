@@ -163,6 +163,7 @@
   "failToGenerateNote": "Failed to generate note",
   "invalidRoot": "Invalid Root",
   "failedToFetchAllDepositEvents": "Failed to fetch all deposit events from contract",
+  "depositsNotFullyLoaded": "Only {loaded} of this pool's {total} deposits could be loaded, so the note can't be checked yet. That doesn't mean the note is invalid: the event indexer may be unavailable or behind (a new deposit can take a few minutes to appear). Try again later or choose another RPC in Settings.",
   "unknownError": "Unknown error",
   "unitInvalidValue": "[ethjs-unit] while converting number {value} to wei, invalid value",
   "tooManyDecimalPoints": "[ethjs-unit] while converting number {value} to wei, too many decimal points",

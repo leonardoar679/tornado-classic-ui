@@ -163,6 +163,7 @@
   "failToGenerateNote": "Échec de la génération de la note",
   "invalidRoot": "Racine invalide",
   "failedToFetchAllDepositEvents": "Échec de la génération de l'ensemble des événements de dépôt du contrat",
+  "depositsNotFullyLoaded": "Seuls {loaded} des {total} dépôts de ce pool ont pu être chargés, la note ne peut donc pas encore être vérifiée. Cela ne veut pas dire que la note est invalide : l'indexeur d'événements est peut-être indisponible ou en retard (un nouveau dépôt peut mettre quelques minutes à apparaître). Réessayez plus tard ou choisissez un autre RPC dans les Réglages.",
   "unknownError": "Erreur inconnue",
   "unitInvalidValue": "[ethjs-unit] lors de la conversion du nombre {value} en wei, valeur invalide",
   "tooManyDecimalPoints": "[ethjs-unit] lors de la conversion du nombre {value} en wei, trop de points décimaux",
