@@ -1,8 +1,9 @@
 /**
  * Relayers on every chain, found and health-checked the way the withdraw form does it: the
  * app's registry discovery (staked relayers with an ENS record for the chain), then its
- * status check (reachable, same chain, valid status, reward address, version). A withdrawal
- * through a relayer needs at least one healthy relayer on the chain.
+ * status check (reachable, same chain, valid status, reward address, version), with a second,
+ * longer try for silent relayers when none answered. A withdrawal through a relayer needs at
+ * least one healthy relayer on the chain.
  *
  * Nothing is sent to the relayers but GET /status. LIVE_CHAINS and LIVE_REPORT_DIR as in
  * classic.live.js.
@@ -12,7 +13,6 @@ import fs from 'node:fs'
 import { afterAll, describe, expect, it, vi } from 'vitest'
 
 import networkConfig from '@/networkConfig.js'
-import { relayerRegisterService } from '@/services/index.js'
 import { actions as relayerActions } from '@/store/relayer.js'
 import { createWeb3 } from '@/utils/web3.js'
 
@@ -47,37 +47,48 @@ afterAll(() => {
   }
 })
 
-// one discovery of the registered relayers (mainnet registry) shared by every chain
-let registry
-const getRegistry = () => (registry ||= relayerRegisterService(createWeb3(publicRpcUrls(1)[0])))
-
 describe('relayers on every chain (live)', () => {
   for (const netId of CHAINS) {
     const config = networkConfig[`netId${netId}`]
     it.concurrent(`${config.networkName} has healthy relayers`, async () => {
-      const registered = await getRegistry().getRelayers(config.ensSubdomainKey)
+      // the withdraw form's own selection (pickRandomRelayer): discovery, status checks and
+      // a second, longer try for silent relayers when none answered
+      const self = { app: { i18n: { t: (key) => key } } }
+      const firstTry = []
+      let healthy = []
       const context = {
         rootState: {},
-        dispatch: async () => {},
         rootGetters: {
           'metamask/netId': netId,
+          'metamask/networkConfig': config,
           'application/hasEnabledLightProxy': Boolean(config['tornado-proxy-light.contract.tornadocash.eth'])
+        },
+        getters: { ethProvider: createWeb3(publicRpcUrls(1)[0]) },
+        commit: (type, payload) => {
+          if (type === 'SAVE_VALIDATED_RELAYERS') healthy = payload
+        },
+        dispatch: async (type, payload) => {
+          if (type === 'observeRelayer') {
+            const status = await relayerActions.askRelayerStatus.call(self, context, payload.relayer)
+            firstTry.push(status)
+            return status
+          }
+          if (type === 'askRelayerStatus') {
+            return relayerActions.askRelayerStatus.call(self, context, payload)
+          }
         }
       }
-      const self = { app: { i18n: { t: (key) => key } } }
-      const statuses = await Promise.all(
-        registered.map((relayer) => relayerActions.askRelayerStatus.call(self, context, relayer))
-      )
-      const healthy = statuses.filter((s) => s.isValid)
+      await relayerActions.pickRandomRelayer.call(self, context)
       const reasons = {}
-      for (const s of statuses.filter((s) => !s.isValid)) reasons[s.error] = (reasons[s.error] || 0) + 1
+      for (const s of firstTry.filter((s) => !s.isValid)) reasons[s.error] = (reasons[s.error] || 0) + 1
+      const registered = firstTry.length
       report.push({
         chain: config.networkName,
-        registered: registered.length,
+        registered,
         healthy: healthy.map((s) => `${s.name} (${s.tornadoServiceFee}%)`),
         reasons
       })
-      expect(healthy.length, `no healthy relayer out of ${registered.length} registered`).toBeGreaterThan(0)
+      expect(healthy.length, `no healthy relayer out of ${registered} registered`).toBeGreaterThan(0)
       for (const status of healthy) {
         expect(Number(status.netId)).toBe(netId)
         // some charge 5% (the auto-pick passes over fees above 0.53%), but a fee is a number

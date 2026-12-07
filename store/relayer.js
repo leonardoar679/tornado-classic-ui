@@ -9,6 +9,10 @@ import networkConfig from '@/networkConfig.js'
 import { createWeb3 } from '@/utils/web3.js'
 import { isSafeJobId, verifyWithdrawalOnChain } from '@/utils/relayerVerification.js'
 
+// a relayer's /status must answer within this; if none does, the silent ones get the second
+const RELAYER_STATUS_TIMEOUT = 5000
+const RELAYER_STATUS_RETRY_TIMEOUT = 15000
+
 const getAxios = async () => {
   const mod = await import('axios')
   return mod.default || mod
@@ -188,7 +192,7 @@ export const mutations = {
 export const actions = {
   async askRelayerStatus(
     { rootState, dispatch, rootGetters },
-    { hostname, relayerAddress, stakeBalance, ensName }
+    { hostname, relayerAddress, stakeBalance, ensName, timeout = RELAYER_STATUS_TIMEOUT }
   ) {
     try {
       const axios = await getAxios()
@@ -200,8 +204,11 @@ export const actions = {
       // Always https except .onion (local http://127.0.0.1 must not force http://relayer).
       const protocol = hostname.endsWith('.onion') ? 'http:' : 'https:'
       const url = `${protocol}//${hostname}`
-      const response = await axios.get(`${url}status`, { timeout: 5000 }).catch(() => {
-        throw new Error(this.app.i18n.t('canNotFetchStatusFromTheRelayer'))
+      const response = await axios.get(`${url}status`, { timeout }).catch(() => {
+        // no answer (offline, or slower than `timeout`), as opposed to an answer that fails a check
+        throw Object.assign(new Error(this.app.i18n.t('canNotFetchStatusFromTheRelayer')), {
+          unreachable: true
+        })
       })
 
       if (Number(response.data.currentQueue) > 5) {
@@ -248,7 +255,7 @@ export const actions = {
     } catch (e) {
       // Offline / mismatched reward address / schema failures are expected for many
       // registered ENS names; pickRandomRelayer keeps only isValid=true.
-      return { isValid: false, error: e.message }
+      return { isValid: false, error: e.message, unreachable: Boolean(e.unreachable) }
     }
   },
   async observeRelayer({ dispatch }, { relayer }) {
@@ -264,13 +271,27 @@ export const actions = {
 
     let statuses = []
     try {
-      const registeredRelayers = await relayerRegisterService(getters.ethProvider).getRelayers(ensSubdomainKey)
+      const registeredRelayers = await relayerRegisterService(getters.ethProvider).getRelayers(
+        ensSubdomainKey
+      )
 
       const requests = []
       for (const registeredRelayer of registeredRelayers) {
         requests.push(dispatch('observeRelayer', { relayer: registeredRelayer }))
       }
       statuses = await Promise.all(requests)
+      if (!statuses.some((status) => status.isValid)) {
+        // Nobody answered in time. Slow is not dead: Gnosis has a single relayer that often
+        // needs ~4 s. The ones that did not answer get one longer try before the form says
+        // there is no relayer (and the user has to withdraw from their own wallet).
+        statuses = await Promise.all(
+          registeredRelayers.map((relayer, i) =>
+            statuses[i].unreachable
+              ? dispatch('askRelayerStatus', { ...relayer, timeout: RELAYER_STATUS_RETRY_TIMEOUT })
+              : statuses[i]
+          )
+        )
+      }
       const checked = statuses.length
       statuses = statuses.filter((status) => status.isValid)
       if (checked && statuses.length < checked) {
