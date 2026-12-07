@@ -923,8 +923,16 @@ const actions = {
       throw new Error(e.message)
     }
   },
-  async loadAllNotesData({ dispatch, rootGetters }) {
-    const { tokens } = rootGetters['metamask/networkConfig']
+  async loadAllNotesData({ dispatch, rootState }) {
+    // The pools of the chain on screen now. Each lookup runs a moment later; if the wallet
+    // moves to another chain meanwhile (the app starts on Ethereum, then the wallet connects
+    // elsewhere), that chain's pools are loaded instead: asking the new chain about the old
+    // chain's pools failed, four retries each, and held up the jobs queued after this.
+    const netId = Number(rootState.metamask.netId)
+    if (!networkConfig[`netId${netId}`]) {
+      return
+    }
+    const { tokens } = networkConfig[`netId${netId}`]
     const jobs = []
 
     for (const [currency, { instanceAddress }] of Object.entries(tokens)) {
@@ -939,22 +947,31 @@ const actions = {
     // nextIndex fan-out were common alongside price + gas polling.
     const concurrency = 1
     for (let i = 0; i < jobs.length; i += concurrency) {
-      await Promise.all(jobs.slice(i, i + concurrency).map((job) => dispatch('updateLastIndex', job)))
+      if (Number(rootState.metamask.netId) !== netId) {
+        return dispatch('loadAllNotesData')
+      }
+      await Promise.all(
+        jobs.slice(i, i + concurrency).map((job) => dispatch('updateLastIndex', { ...job, netId }))
+      )
       if (i + concurrency < jobs.length) {
         await new Promise((resolve) => setTimeout(resolve, 80))
       }
     }
   },
-  async updateLastIndex({ dispatch, commit, rootState }, { currency, amount }) {
+  async updateLastIndex(
+    { dispatch, commit, rootState },
+    { currency, amount, netId = rootState.metamask.netId }
+  ) {
     try {
-      const netId = rootState.metamask.netId
       const { nextDepositIndex, anonymitySet } = await dispatch('getLastDepositIndex', {
         currency,
         netId,
         amount
       })
 
-      if (nextDepositIndex == null) {
+      // statistics are kept per currency and amount: another chain's numbers would show
+      // under the same pool name once the wallet has switched
+      if (nextDepositIndex == null || Number(rootState.metamask.netId) !== Number(netId)) {
         return
       }
 
