@@ -39,6 +39,35 @@ export const parseSemanticVersion = (version) => {
   return groups
 }
 
+/**
+ * Whether a relayer's software can serve the app: 4.0.4 or later on Ethereum (TornadoRouter),
+ * 5.0.4 or later on chains with the light proxy. Any later minor release qualifies (relayers
+ * on BSC and Polygon run 5.2.x); a prerelease of x.0.y needs beta 11 or later.
+ */
+export function isSupportedRelayerVersion(version, { lightProxy }) {
+  if (version === '5.0.0') {
+    return true
+  }
+  let parsed
+  try {
+    parsed = parseSemanticVersion(String(version))
+  } catch {
+    return false
+  }
+  const { major, minor, patch, prerelease } = parsed
+  if (major !== (lightProxy ? '5' : '4')) {
+    return false
+  }
+  if (Number(minor) > 0) {
+    return true
+  }
+  if (prerelease) {
+    const [beta] = prerelease.split('.').slice(-1)
+    return Number(beta) >= 11
+  }
+  return Number(patch) >= 4
+}
+
 export const isWalletRejection = (err) => {
   return /cance(l)+ed|denied|rejected/im.test(err.message)
 }

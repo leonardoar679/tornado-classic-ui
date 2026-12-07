@@ -2,7 +2,7 @@ import BN from 'bignumber.js'
 import namehash from 'eth-ens-namehash'
 
 import { schema, relayerRegisterService } from '@/services/index.js'
-import { createChainIdState, parseNote, parseSemanticVersion } from '@/utils/index.js'
+import { createChainIdState, isSupportedRelayerVersion, parseNote } from '@/utils/index.js'
 
 import ENSABI from '@/abis/ENS.abi.json'
 import networkConfig from '@/networkConfig.js'
@@ -229,29 +229,7 @@ export const actions = {
 
       const hasEnabledLightProxy = rootGetters['application/hasEnabledLightProxy']
 
-      const getIsUpdated = () => {
-        const relayerVersion = response.data.version
-
-        if (relayerVersion === '5.0.0') {
-          return true
-        }
-
-        const requiredMajor = hasEnabledLightProxy ? '5' : '4'
-        const { major, patch, prerelease } = parseSemanticVersion(relayerVersion)
-
-        const isUpdatedMajor = major === requiredMajor
-
-        if (isUpdatedMajor && prerelease) {
-          const minimalBeta = 11
-          const [betaVersion] = prerelease.split('.').slice(-1)
-          return Number(betaVersion) >= minimalBeta
-        }
-
-        const minimalPatch = 4
-        return isUpdatedMajor && Number(patch) >= minimalPatch
-      }
-
-      if (!getIsUpdated()) {
+      if (!isSupportedRelayerVersion(response.data.version, { lightProxy: hasEnabledLightProxy })) {
         throw new Error('Outdated version.')
       }
 
