@@ -1,6 +1,117 @@
-# On-Chain Verification Report — Deposit / Withdraw / Compliance (all ETH amounts)
+# On-Chain Verification Report
 
-Date: 2026-11-17 · Branch: `chore/upgrade-latest` · Suite: `tests/onchain.spec.js` (20 tests, all passing)
+# Every chain, every pool, Nova — 2026-12-06
+
+Suites: `npm run test:live` (`tests/live/`), plus the real UI driven in headless Chrome.
+No funds were used and nothing was broadcast.
+
+## How
+
+The app's own code runs against the live chains: the store actions `prepareDeposit`,
+`sendDeposit`, `buildTree`, `prepareWithdraw` and `withdraw`; the event sync (bundled cache,
+The Graph, RPC); the SNARK prover with the bundled circuit and key; and the relayer
+discovery and health check. Without funds, simulations use `eth_call` with state overrides
+(`tests/live/overrideRpc.js`):
+
+- a test account is given ETH/BNB/… and token balance and allowance;
+- the app's own deposit is made visible as a mined `Deposit` event. Its root is written into
+  the pool's root history, and the pool is credited the deposit's funds.
+
+Pools without a test deposit are checked for real. In each chain's first pool, the contract
+must also **reject** the same withdrawal without that root ("Cannot find your merkle root")
+and with a tampered recipient ("Invalid withdraw proof"), so an acceptance is a real one.
+
+## Classic — every pool (Node, the app's store actions)
+
+"Synced" is the deposit count the app's sync produced and the contract's `nextIndex`. In
+every row the tree built from them has a root the contract knows (`isKnownRoot`), checked
+without overrides.
+
+| Chain     | Pools                       | Synced = on-chain                  | Deposit | Withdraw (wallet) | Withdraw (relayer, fee + refund) |
+| --------- | --------------------------- | ---------------------------------- | ------- | ----------------- | -------------------------------- |
+| Ethereum  | ETH 0.1 / 1 / 10 / 100      | 78,483 / 99,631 / 80,866 / 50,844  | ✓       | ✓                 | ✓                                |
+| Ethereum  | DAI 100 / 1k / 10k / 100k   | 508 / 1,408 / 3,471 / 4,477        | ✓       | ✓                 | ✓                                |
+| Ethereum  | cDAI 5k / 50k / 500k / 5M   | 5 / 118 / 87 / 114                 | ✓       | ✓                 | ✓                                |
+| Ethereum  | USDC 100 / 1k               | 404 / 940                          | ✓       | ✓                 | ✓                                |
+| Ethereum  | USDT 100 / 1k               | 1,057 / 2,177                      | ✓       | ✓                 | ✓                                |
+| Ethereum  | WBTC 0.1 / 1 / 10           | 156 / 1,042 / 1,202                | ✓       | ✓                 | ✓                                |
+| BNB Chain | BNB 0.1 / 1 / 10 / 100      | 89,377 / 106,410 / 69,254 / 19,720 | ✓       | ✓                 | ✓                                |
+| Polygon   | MATIC 100 / 1k / 10k / 100k | 12,276 / 6,957 / 1,247 / 32        | ✓       | ✓                 | ✓                                |
+| Optimism  | ETH 0.1 / 1 / 10 / 100      | 801 / 280 / 2 / 0                  | ✓       | ✓                 | ✓                                |
+| Arbitrum  | ETH 0.1 / 1 / 10 / 100      | 3,216 / 2,731 / 729 / 183          | ✓       | ✓                 | ✓                                |
+| Gnosis    | xDAI 100 / 1k / 10k / 100k  | 950 / 571 / 136 / 3                | ✓       | ✓                 | ✓                                |
+| Avalanche | AVAX 10 / 100 / 500         | 4,675 / 2,084 / 366                | ✓       | ✓                 | ✓                                |
+
+That is 42 pools. The USDC/USDT 10k/100k and WBTC 100 pools have no contract and are not
+offered. Optimism 100 ETH (no deposits yet) and Gnosis 100k xDAI (pool emptied by
+withdrawals) work too.
+
+## Classic — the real UI (headless Chrome, test wallet)
+
+On every pool of every chain, the UI did all of this:
+
+- picked the token and amount and clicked Deposit (accepting the USDC/USDT risk notice);
+- backed up the note and sent the deposit, a transaction the chain accepts;
+- pasted the note in Withdraw and found the deposit;
+- generated the proof in the browser and confirmed a wallet withdrawal the chain accepts.
+
+The UI used relayer mode only to list relayers: relayer POSTs were blocked.
+
+## Nova (0.1 / 1 / 10 / 100 ETH)
+
+| Case                                                                              | 0.1 | 1   | 10  | 100                                       |
+| --------------------------------------------------------------------------------- | --- | --- | --- | ----------------------------------------- |
+| Deposit on Gnosis (WETH, `transact`)                                              | ✓   | ✓   | ✓   | refused before proving: pool limit 10 ETH |
+| Deposit from Ethereum (`wrapAndRelayTokens`) + the bridged arrival (`onTransact`) | ✓   | ✓   | ✓   | refused before proving                    |
+| Withdraw to Gnosis via relayer                                                    | ✓   | ✓   | ✓   | ✓ (11 notes, 16-input circuit)            |
+| Withdraw to Ethereum via relayer (bridge fee)                                     | ✓   | ✓   | ✓   | ✓                                         |
+| Private transfer via relayer                                                      | ✓   | ✓   | ✓   | ✓                                         |
+
+The pool also rejects an unknown root ("Invalid merkle root") and tampered arrival data
+("Incorrect external data hash").
+
+## Relayers
+
+Every chain had relayers passing the withdraw form's health check. Counts vary from run to
+run because these are third-party servers: Ethereum 21–24, BNB 18–25, Arbitrum 8–10,
+Polygon 5–8, Avalanche 2–4, Optimism 1–3, Gnosis 0–1. Gnosis has a single relayer, which
+answers in about 4 s, close to the form's 5 s limit.
+
+## Problems found and fixed
+
+1. **Relayers on five chains were rejected as "outdated"** (`fix(relayers)`). The version
+   check read only the patch number, so 5.1.0 and 5.2.x counted as older than 5.0.4. The
+   rejections:
+   - Polygon, Optimism, Arbitrum, Gnosis and Avalanche: every relayer;
+   - BNB Chain: 23 of 25;
+   - Ethereum relayers (4.x) were unaffected.
+
+   Relayer withdrawals on those chains were impossible.
+
+2. **BNB Chain withdrawals failed for everyone** ("Failed to fetch all deposit events")
+   (`fix(events)`, `chore(events)`). The BNB subgraph lacks deposits around blocks
+   53.09M–53.16M: leaf 93,831 of 1 BNB, leaf 61,167 of 10 BNB, and at times 75,950–75,958 of
+   0.1 BNB. The bundled BNB caches ended in 2022.
+   - The app now re-reads missing leaves from the RPC.
+   - The BNB caches were refreshed to block ~137.8M, holes filled. Each set's root is
+     verified on-chain, and every new nullifier is confirmed spent.
+
+## Limits
+
+- Nothing was broadcast. The first real deposit and withdrawal on each chain is still the
+  final proof; start with the smallest pool.
+- Pools without a bundled cache (everything except ETH on Ethereum and BNB on BNB Chain)
+  sync from The Graph. During an indexer outage the RPC fallback cannot cover the whole
+  history on public RPCs, and the withdraw form reports "invalidRoot" until it recovers.
+- Repairing an old Graph gap at runtime needs an RPC that serves old logs:
+  - the default free RPCs do on Optimism, Arbitrum, Gnosis and Avalanche;
+  - Ethereum and Polygon need a keyed RPC (Infura);
+  - BNB Chain relies on its bundled cache.
+- Goerli is still in `networkConfig.js` but the testnet is gone (no RPC answers).
+
+# Ethereum mainnet ETH — 2026-11-17
+
+Branch: `chore/upgrade-latest` · Suite: `tests/onchain.spec.js` (20 tests, all passing)
 
 ## What was tested, and how
 
@@ -52,6 +163,7 @@ transaction also verifies `true` through the same path.
 - Tornado's subgraph endpoints (`api.thegraph.com/subgraphs/name/tornadocash/…`) are dead
   (hosted service sunset) — the app's event fetchers fall back to RPC `getPastEvents`,
   which is the path exercised here. This is pre-existing, not migration-caused.
+  (Since then the app reads The Graph's decentralized gateway; see the 2026-12-06 report.)
 
 ## Not covered — requires a funded wallet
 

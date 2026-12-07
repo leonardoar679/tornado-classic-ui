@@ -46,6 +46,7 @@ higher-rate/private endpoints.
 | `npm run generate` | Static SPA to `.output/public` (all page shells + proving keys + event caches) |
 | `npm run lint` | ESLint 10 (flat config) + Prettier 3 |
 | `npm test` | vitest — see Testing |
+| `npm run test:live` | Every pool on every chain, Nova and relayers against the live chains — see Testing |
 | `npm run deploy:cloudflare` | Build + deploy to Cloudflare Workers |
 | `npm run preview:cloudflare` | Build + local Workers preview (`wrangler dev`) |
 | `npm run deploy:ipfs` | `generate` + upload to Pinata |
@@ -98,6 +99,22 @@ browser, `app.vue` keeps the same tags in sync on client-side navigation.
   Merkle root the pool knows, deposit/transfer/withdrawal proofs the live pool
   accepts, and the exact Ethereum deposit transaction simulated with
   `eth_call` (nothing is broadcast).
+
+`npm run test:live` (slow, 1–2 h; `tests/live/`) checks the live chains through the app's
+own code, without funds and without broadcasting anything:
+
+- **classic** — every pool on every chain (ETH, BNB, MATIC, xDAI, AVAX, DAI, cDAI, USDC,
+  USDT, WBTC; every amount): the app's event sync gives a root the contract knows, the
+  deposit transaction it builds succeeds, and with that deposit made visible its withdrawal
+  (event lookup, tree, SNARK proof) succeeds from the wallet and through a relayer.
+- **nova** — 0.1 / 1 / 10 / 100 ETH: deposits on Gnosis and from Ethereum (including the
+  transaction the bridge delivers), withdrawals to Gnosis and Ethereum, private transfers.
+- **relayers** — every chain has relayers that pass the withdraw form's health check.
+
+Simulations run through `tests/live/overrideRpc.js`: `eth_call` with state overrides that
+fund a test account and put the test deposit's root in the pool's history. Pools without a
+test deposit are checked for real, and the contracts must reject an unknown root and a
+tampered proof. `LIVE_CHAINS=1,56` limits the chains, `LIVE_REPORT_DIR=dir` writes tables.
 
 ## Tornado Cash Nova
 

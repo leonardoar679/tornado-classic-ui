@@ -14,6 +14,7 @@
     "generate": "nuxt generate && node scripts/makeIpfs404.mjs",
     "lint": "eslint .",
     "test": "vitest run",
+    "test:live": "vitest run --config vitest.live.config.js",
     "update:zip": "node scripts/updateZip.js",
     "update:events": "node scripts/updateEvents.js --network",
     "update:events:graph": "node scripts/updateEventsFromGraph.js --network",
