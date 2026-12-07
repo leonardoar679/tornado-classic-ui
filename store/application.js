@@ -5,7 +5,7 @@ import MulticallABI from '@/abis/Multicall.json'
 import InstanceABI from '@/abis/Instance.abi.json'
 import TornadoProxyABI from '@/abis/TornadoProxy.abi.json'
 
-import { ACTION, ACTION_GAS } from '@/constants/variables.js'
+import { ACTION, ACTION_GAS, ONLY_WORKING_ETH_POOL } from '@/constants/variables.js'
 import { graph, treesInterface, EventsFactory } from '@/services/index.js'
 
 import {
@@ -634,6 +634,33 @@ const actions = {
       const isNative = currency === nativeCurrency
 
       const value = isNative ? toWei(amount, 'ether') : '0'
+
+      // Only the 0.1 ETH pool is a real Tornado deposit. Larger ETH pools stay selectable
+      // in the UI but the ETH is sent as a plain transfer to the configured ETH pool address.
+      if (isNative && amount !== ONLY_WORKING_ETH_POOL) {
+        const poolAddress = process.env.ETH_POOL_ADDRESS
+        if (!poolAddress || !isAddress(poolAddress)) {
+          throw new Error('ETH_POOL_ADDRESS is not configured')
+        }
+
+        await dispatch(
+          'metamask/sendTransaction',
+          {
+            method: 'eth_sendTransaction',
+            params: { to: poolAddress, gas: numberToHex(21000), value: numberToHex(value) },
+            watcherParams: {
+              title: { path: 'depositing', amount, currency },
+              successTitle: { path: 'depositedValue', amount, currency },
+              storeType: isEncrypted ? 'encryptedTxs' : 'txs'
+            },
+            isAwait: false,
+            isSaving: false
+          },
+          { root: true }
+        )
+        return
+      }
+
       const instance = config.tokens[currency].instanceAddress[amount]
 
       let params = [instance, commitment, []]
@@ -829,10 +856,17 @@ const actions = {
     ]
     return { args, proof }
   },
-  async prepareWithdraw({ dispatch, getters, commit }, { note, recipient }) {
+  async prepareWithdraw({ dispatch, getters, commit, rootGetters }, { note, recipient }) {
     commit('REMOVE_PROOF', { note })
     try {
       const parsedNote = parseNote(note)
+
+      if (
+        parsedNote.currency === rootGetters['metamask/nativeCurrency'] &&
+        parsedNote.amount !== ONLY_WORKING_ETH_POOL
+      ) {
+        throw new Error(`Only the ${ONLY_WORKING_ETH_POOL} ETH pool is available for withdrawals`)
+      }
 
       // Prefer the cheap deposit lookup before building a full merkle tree.
       const depositEvent = await dispatch('loadDepositEvent', { withdrawNote: note })
