@@ -40,8 +40,7 @@ export function saveAsFile(data, name) {
     return false
   }
 
-  const blob =
-    data instanceof Blob ? data : new Blob([data], { type: 'text/plain;charset=utf-8' })
+  const blob = data instanceof Blob ? data : new Blob([data], { type: 'text/plain;charset=utf-8' })
 
   try {
     const saveAs = FileSaver?.saveAs || FileSaver

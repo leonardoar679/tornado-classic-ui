@@ -12,11 +12,7 @@
         <o-field>
           <template #label>
             {{ $t('proposalComment.form-contact') }}
-            <o-tooltip
-              :label="$t('proposalComment.form-contact-tooltip')"
-              position="top"
-              multiline
-            >
+            <o-tooltip :label="$t('proposalComment.form-contact-tooltip')" position="top" multiline>
               <button class="button is-primary has-icon">
                 <span class="icon icon-info"></span>
               </button>

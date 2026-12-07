@@ -22,11 +22,7 @@
         {{ $t('account.modals.recoverAccount.warning') }}
       </p>
     </div>
-    <o-notification
-      v-if="recoverAccountFromKeyRequest.isError"
-      class="main-notification"
-      variant="warning"
-    >
+    <o-notification v-if="recoverAccountFromKeyRequest.isError" class="main-notification" variant="warning">
       {{ recoverAccountFromKeyRequest.errorMessage }}
     </o-notification>
     <o-button

@@ -25,18 +25,10 @@
     <o-checkbox v-if="!isSaveOnChain" v-model="isBackuped">{{
       $t('account.modals.setupAccount.backedUp')
     }}</o-checkbox>
-    <o-notification
-      v-if="!isSaveOnChain && warningMessage"
-      class="main-notification"
-      variant="warning"
-    >
+    <o-notification v-if="!isSaveOnChain && warningMessage" class="main-notification" variant="warning">
       {{ warningMessage }}
     </o-notification>
-    <o-notification
-      v-if="setupAccountRequest.isError"
-      class="main-notification"
-      variant="warning"
-    >
+    <o-notification v-if="setupAccountRequest.isError" class="main-notification" variant="warning">
       {{ setupAccountRequest.errorMessage }}
     </o-notification>
     <o-button
