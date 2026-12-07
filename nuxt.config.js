@@ -21,6 +21,8 @@ const ENV_KEYS = [
   'ALCHEMY_OPTIMISM_KEY',
   'ALCHEMY_ARBITRUM_KEY',
   'WALLET_CONNECT_PROJECT_ID',
+  // The Graph key of this deployment (services/graph.js); the shared upstream keys otherwise
+  'GRAPH_API_KEY',
   'OLD_STORE_NAME',
   'STORE_NAME',
   'APP_ENS_NAME',

@@ -31,6 +31,7 @@ higher-rate/private endpoints.
 |---|---|
 | `WALLET_CONNECT_PROJECT_ID` | WalletConnect v2 pairing (create at https://cloud.walletconnect.com) — the only key that meaningfully changes behavior |
 | `INFURA_KEY`, `ALCHEMY_*_KEY` | Adds the keyed Infura/Alchemy endpoints to the RPC lists |
+| `GRAPH_API_KEY` | Your own The Graph key; without it the app uses the upstream keys shared by every copy of this UI, and pools without a bundled event cache stop loading when their quota runs out |
 | `PINATA_API_KEY`, `PINATA_SECRET_API_KEY` | Only for `npm run deploy:ipfs` |
 | `STORE_NAME`, `OLD_STORE_NAME`, `APP_ENS_NAME` | Account/ENS naming overrides |
 | `NUXT_APP_BASE_URL` | Serve from a sub-path (must be absolute, e.g. `/app/`) |

@@ -30,14 +30,19 @@ const APIKEY_URLS = {
   88888888: 'c978a2a9a36f30ba63457b707e821e6c'
 }
 
-function getApiKey(chainId) {
+/**
+ * The Graph API key for a chain: a key saved in this browser, else this deployment's
+ * GRAPH_API_KEY, else the upstream classic-ui keys. Those are shared by every copy of this
+ * UI, so their quota can run out; pools without a bundled event cache then cannot load.
+ */
+export function getApiKey(chainId) {
   if (typeof window !== 'undefined') {
     const customApiKey = window.localStorage.getItem('graphApiKey')
     if (customApiKey) {
       return customApiKey
     }
   }
-  return APIKEY_URLS[chainId]
+  return process.env.GRAPH_API_KEY || APIKEY_URLS[chainId]
 }
 
 const CHAIN_GRAPH_URLS = {
