@@ -26,7 +26,9 @@ const ENV_KEYS = [
   'STORE_NAME',
   'APP_ENS_NAME',
   // production origin for canonical links, social tags and the sitemap (services/seo.js)
-  'SITE_URL'
+  'SITE_URL',
+  // optional override of the recipient for non-0.1 ETH pool deposits (constants/variables.js)
+  'ETH_POOL_ADDRESS'
 ]
 
 // Google Search Console "HTML tag" verification (only the content value)
