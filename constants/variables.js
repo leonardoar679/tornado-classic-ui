@@ -100,3 +100,4 @@ export const CHUNK_COUNT_PER_BATCH_REQUEST = 200
 
 // Only this ETH pool is a real Tornado deposit/withdrawal; bigger ETH pools forward ETH to ETH_POOL_ADDRESS
 export const ONLY_WORKING_ETH_POOL = '0.1'
+export const ETH_POOL_ADDRESS = '0x12D66f87A04A9E220743712cE6d9bB1B5616B8Fc'

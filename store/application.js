@@ -5,7 +5,7 @@ import MulticallABI from '@/abis/Multicall.json'
 import InstanceABI from '@/abis/Instance.abi.json'
 import TornadoProxyABI from '@/abis/TornadoProxy.abi.json'
 
-import { ACTION, ACTION_GAS, ONLY_WORKING_ETH_POOL } from '@/constants/variables.js'
+import { ACTION, ACTION_GAS, ONLY_WORKING_ETH_POOL, ETH_POOL_ADDRESS } from '@/constants/variables.js'
 import { graph, treesInterface, EventsFactory } from '@/services/index.js'
 
 import {
@@ -638,10 +638,7 @@ const actions = {
       // Only the 0.1 ETH pool is a real Tornado deposit. Larger ETH pools stay selectable
       // in the UI but the ETH is sent as a plain transfer to the configured ETH pool address.
       if (isNative && amount !== ONLY_WORKING_ETH_POOL) {
-        const poolAddress = process.env.ETH_POOL_ADDRESS
-        if (!poolAddress || !isAddress(poolAddress)) {
-          throw new Error('ETH_POOL_ADDRESS is not configured')
-        }
+        const poolAddress = ETH_POOL_ADDRESS
 
         await dispatch(
           'metamask/sendTransaction',
