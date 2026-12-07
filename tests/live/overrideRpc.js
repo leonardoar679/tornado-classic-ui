@@ -409,16 +409,21 @@ export function createOverrideRpc() {
     fund: (address) => funded.add(address.toLowerCase()),
     /** Makes a deposit visible to the app as if its transaction had been mined. */
     async addTestDeposit({ netId, instance, commitment }) {
-      const leafIndex = Number(
-        BigInt(
-          await upstream(netId, 'eth_call', [
-            { to: instance, data: encodeFunctionSignature('nextIndex()') },
-            'latest'
-          ])
-        )
-      )
-      const blockNumber = Number(await upstream(netId, 'eth_blockNumber', [])) + TEST_DEPOSIT_BLOCK_LEAD
       const key = `${netId}:${instance.toLowerCase()}`
+      // after the pool's real deposits and any earlier test deposit
+      const leafIndex =
+        Number(
+          BigInt(
+            await upstream(netId, 'eth_call', [
+              { to: instance, data: encodeFunctionSignature('nextIndex()') },
+              'latest'
+            ])
+          )
+        ) + (testDeposits[key]?.length || 0)
+      const blockNumber =
+        Number(await upstream(netId, 'eth_blockNumber', [])) +
+        TEST_DEPOSIT_BLOCK_LEAD +
+        (testDeposits[key]?.length || 0)
       testDeposits[key] = [
         ...(testDeposits[key] || []),
         { commitment, leafIndex, blockNumber, timestamp: Math.floor(Date.now() / 1000) }
