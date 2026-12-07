@@ -75,7 +75,9 @@ The pool also rejects an unknown root ("Invalid merkle root") and tampered arriv
 Every chain had relayers passing the withdraw form's health check. Counts vary from run to
 run because these are third-party servers: Ethereum 21–24, BNB 18–25, Arbitrum 8–10,
 Polygon 5–8, Avalanche 2–4, Optimism 1–3, Gnosis 0–1. Gnosis has a single relayer, which
-answers in about 4 s, close to the form's 5 s limit.
+often misses the form's 5 s limit. When no relayer answers in time, the form now asks the
+silent ones again with 15 s; in a live run that found it when every Gnosis relayer had
+missed the first window.
 
 ## Problems found and fixed
 
@@ -102,12 +104,15 @@ answers in about 4 s, close to the form's 5 s limit.
   final proof; start with the smallest pool.
 - Pools without a bundled cache (everything except ETH on Ethereum and BNB on BNB Chain)
   sync from The Graph. During an indexer outage the RPC fallback cannot cover the whole
-  history on public RPCs, and the withdraw form reports "invalidRoot" until it recovers.
+  history on public RPCs. The withdraw form and compliance page then say how many of the
+  pool's deposits loaded, instead of calling the note invalid. Set `GRAPH_API_KEY` so the
+  deployment does not depend on the shared upstream keys' quota.
 - Repairing an old Graph gap at runtime needs an RPC that serves old logs:
   - the default free RPCs do on Optimism, Arbitrum, Gnosis and Avalanche;
   - Ethereum and Polygon need a keyed RPC (Infura);
   - BNB Chain relies on its bundled cache.
-- Goerli is still in `networkConfig.js` but the testnet is gone (no RPC answers).
+- Goerli was removed from the app: the testnet is gone, and it was offered in the network
+  picker with nothing working.
 
 # Ethereum mainnet ETH — 2026-11-17
 
