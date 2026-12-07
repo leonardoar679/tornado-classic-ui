@@ -159,6 +159,14 @@ The zk proving keys, Merkle-tree slices and event caches ship from `static/`
 
 ## Update cached files
 
+The bundled deposit/withdrawal caches (Ethereum and BNB Chain native pools) spare fresh
+browsers from paging every event from The Graph. Refresh them with
+`npm run update:events:graph -- {1|56}`: Graph data, verified on-chain (the deposits' root
+must be known to the contract, new withdrawals must be spent). Where the Graph misses
+events (its BNB Chain subgraph lacks blocks ~53.09M-53.16M) the script reads those blocks
+from the RPC; old BNB Chain logs need an archive RPC, given as `EVENTS_RPC_URL`. The app
+repairs such gaps the same way at runtime, with the user's RPC.
+
 - For update deposits and withdrawals events use `npm run update:events {chainId}`
 - For update encrypted notes use `npm run update:encrypted {chainId}`
 - For update merkle tree use `npm run update:tree {chainId}`

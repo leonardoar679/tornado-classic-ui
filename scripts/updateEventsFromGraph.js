@@ -10,7 +10,13 @@
  *    the instance contract (isKnownRoot)
  *  - every new withdrawal nullifier must be spent on-chain (isSpentArray)
  *
- * Usage: npm run update:events:graph [-- <chainId>]   then   npm run update:zip && npm run update:tree
+ * The Graph can miss events (the BSC subgraph lacks blocks ~53.09M-53.16M). Missing leaves
+ * are read from the RPC for the blocks between their neighbours, and withdrawals for the
+ * same blocks too. Old BSC logs need an archive RPC: the free ones in networkConfig refuse
+ * them, so pass one in EVENTS_RPC_URL (used for these reads and the on-chain checks).
+ *
+ * Usage: [EVENTS_RPC_URL=...] npm run update:events:graph [-- <chainId>]
+ *        then npm run update:zip (and npm run update:tree for chain 1)
  */
 import 'dotenv/config'
 
@@ -22,12 +28,14 @@ import networkConfig from '../networkConfig.js'
 import ABI from '../abis/Instance.abi.json' with { type: 'json' }
 import graph from '../services/graph.js'
 import { createWeb3 } from '../utils/web3.js'
+import { findDepositGaps } from '../utils/depositGaps.js'
 import { loadCachedEvents } from './helpers/index.js'
 
 const EVENTS_PATH = './static/events/'
 const PAGE_SIZE = 1000 // `first` in services/graph.js
 const SPENT_CHECK_CHUNK = 500
-const enabledChains = ['1']
+const LOG_RANGE = 5000 // blocks per eth_getLogs when filling gaps
+const enabledChains = ['1', '56']
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -77,6 +85,23 @@ async function fetchAllFromGraph(getPage, params) {
   }
 }
 
+/** Events of `contract` in the given block ranges, read from the RPC. */
+async function readRanges(contract, eventName, ranges) {
+  const events = []
+  for (const { fromBlock, toBlock } of ranges) {
+    for (let from = fromBlock; from <= toBlock; from += LOG_RANGE) {
+      const to = Math.min(from + LOG_RANGE - 1, toBlock)
+      events.push(
+        ...(await withRetry(
+          () => contract.getPastEvents(eventName, { fromBlock: from, toBlock: to }),
+          `${eventName} logs ${from}-${to}`
+        ))
+      )
+    }
+  }
+  return events
+}
+
 async function loadCache(name, deployedBlock) {
   const cache = await loadCachedEvents({ name, directory: EVENTS_PATH, deployedBlock })
   if (!cache?.events?.length) {
@@ -117,7 +142,31 @@ async function updateDeposits({ netId, currency, amount, contract, deployedBlock
     added++
   }
 
-  const events = [...byIndex.values()].sort((a, b) => a.leafIndex - b.leafIndex)
+  let events = [...byIndex.values()].sort((a, b) => a.leafIndex - b.leafIndex)
+
+  // leaves the Graph missed: read the blocks between their neighbours from the RPC
+  const gaps = findDepositGaps(events, { deployedBlock })
+  for (const gap of gaps) {
+    console.log(
+      `  ${name}: leaves ${gap.fromIndex}-${gap.toIndex} missing from the Graph, reading blocks ${gap.fromBlock}-${gap.toBlock}`
+    )
+  }
+  for (const log of await readRanges(contract, 'Deposit', gaps)) {
+    const leafIndex = Number(log.returnValues.leafIndex)
+    if (byIndex.has(leafIndex)) {
+      continue
+    }
+    byIndex.set(leafIndex, {
+      timestamp: log.returnValues.timestamp,
+      commitment: log.returnValues.commitment,
+      blockNumber: Number(log.blockNumber),
+      transactionHash: log.transactionHash,
+      leafIndex
+    })
+    added++
+  }
+  events = [...byIndex.values()].sort((a, b) => a.leafIndex - b.leafIndex)
+
   events.forEach((e, i) => {
     if (e.leafIndex !== i) {
       throw new Error(`${name}: missing leaf ${i}`)
@@ -142,10 +191,10 @@ async function updateDeposits({ netId, currency, amount, contract, deployedBlock
   console.log(
     `  ${name}: ${cache.events.length} -> ${events.length} (+${added}), root verified on-chain, contract nextIndex ${nextIndex}`
   )
-  return { name, events }
+  return { name, events, gaps }
 }
 
-async function updateWithdrawals({ netId, currency, amount, contract, deployedBlock, web3 }) {
+async function updateWithdrawals({ netId, currency, amount, contract, deployedBlock, web3, gaps = [] }) {
   const name = `withdrawals_${currency}_${amount}.json`
   const cache = await loadCache(name, deployedBlock)
 
@@ -155,6 +204,17 @@ async function updateWithdrawals({ netId, currency, amount, contract, deployedBl
     amount,
     fromBlock: Number(cache.lastBlock)
   })
+
+  // where the Graph missed deposits it may have missed withdrawals too
+  for (const log of await readRanges(contract, 'Withdrawal', gaps)) {
+    fetched.push({
+      to: log.returnValues.to,
+      fee: log.returnValues.fee,
+      nullifier: log.returnValues.nullifierHash,
+      blockNumber: Number(log.blockNumber),
+      transactionHash: log.transactionHash
+    })
+  }
 
   const byNullifier = new Map(cache.events.map((e) => [e.nullifierHash.toLowerCase(), e]))
   const added = []
@@ -199,8 +259,8 @@ async function main() {
   }
 
   const { tokens, nativeCurrency, deployedBlock, rpcUrls } = networkConfig[`netId${netId}`]
-  const [{ url: rpcUrl }] = Object.values(rpcUrls)
-  const web3 = createWeb3(rpcUrl)
+  const [{ url: configuredRpc }] = Object.values(rpcUrls)
+  const web3 = createWeb3(process.env.EVENTS_RPC_URL || configuredRpc)
 
   const mimcSponge = await buildMimcSponge()
   const mimcHash = (left, right) => mimcSponge.F.toString(mimcSponge.multiHash([BigInt(left), BigInt(right)]))
@@ -217,7 +277,8 @@ async function main() {
       mimcHash,
       web3
     }
-    results.push(await updateDeposits(params), await updateWithdrawals(params))
+    const deposits = await updateDeposits(params)
+    results.push(deposits, await updateWithdrawals({ ...params, gaps: deposits.gaps }))
   }
 
   // write only after every instance verified
