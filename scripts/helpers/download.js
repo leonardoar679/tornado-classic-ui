@@ -47,11 +47,7 @@ export async function loadCachedEvents({ name, directory, deployedBlock }) {
 export async function getPastEvents({ type, fromBlock, netId, events, contractAttrs }) {
   let downloadedEvents = events
 
-  let [{ url: rpcUrl }] = Object.values(networkConfig[`netId${netId}`].rpcUrls)
-
-  if (netId === '5') {
-    rpcUrl = `https://goerli.infura.io/v3/${process.env.INFURA_KEY}`
-  }
+  const [{ url: rpcUrl }] = Object.values(networkConfig[`netId${netId}`].rpcUrls)
 
   const web3 = createWeb3(rpcUrl)
   const contract = new web3.eth.Contract(...contractAttrs)

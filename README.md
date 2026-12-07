@@ -154,8 +154,7 @@ Gnosis Chain or, through the Omnibridge, to Ethereum. Code: `services/nova/`,
 
 ## Supported networks
 
-Ethereum, BNB Chain, Polygon, Optimism, Arbitrum, Gnosis, Avalanche
-(+ legacy Goerli config). Contract addresses and RPC lists live in
+Ethereum, BNB Chain, Polygon, Optimism, Arbitrum, Gnosis, Avalanche. Contract addresses and RPC lists live in
 `networkConfig.js`.
 
 ## Architecture
