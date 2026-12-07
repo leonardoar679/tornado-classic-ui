@@ -174,6 +174,7 @@ export default {
       depositTimestamp: null,
       isSpent: false,
       isLoading: false,
+      isWithdrawing: false,
       isFileError: false,
       error: {
         type: null,
@@ -244,6 +245,7 @@ export default {
       // hasErrorNote is an object (or false); coerce so Oruga :disabled gets a boolean
       return Boolean(
         this.isLoading ||
+        this.isWithdrawing ||
         this.error.type ||
         this.hasErrorNote ||
         (this.withdrawType === 'relayer' && !this.selectedRelayer) ||
@@ -442,8 +444,16 @@ export default {
       }
     },
     async onWithdraw() {
-      const note = this.withdrawNote.split('-')[4]
-      if (note.length !== 126) {
+      // One proof at a time, for the note and settings it started with. A second click used to
+      // start a second proof; its confirmation opened after the first withdrawal had cleared
+      // the form, so it carried an empty note ("reading 'slice'" on Confirm).
+      if (this.isWithdrawing) {
+        return
+      }
+      const withdrawNote = this.withdrawNote
+      const withdrawType = this.withdrawType
+      const note = withdrawNote.split('-')[4]
+      if (!note || note.length !== 126) {
         this.error = {
           type: this.$t('validationError'),
           message: this.$t('noteIsInvalid')
@@ -461,11 +471,12 @@ export default {
         return
       }
 
+      this.isWithdrawing = true
       try {
         this.$store.dispatch('loading/enable', { message: this.$t('generatingProof') })
 
         await this.$store.dispatch('application/prepareWithdraw', {
-          note: this.withdrawNote,
+          note: withdrawNote,
           recipient: this.withdrawAddress
         })
 
@@ -475,8 +486,8 @@ export default {
           hasModalCard: true,
           width: 440,
           props: {
-            note: this.withdrawNote,
-            withdrawType: this.withdrawType
+            note: withdrawNote,
+            withdrawType
           }
         })
       } catch (err) {
@@ -493,6 +504,7 @@ export default {
         })
       } finally {
         this.$store.dispatch('loading/disable')
+        this.isWithdrawing = false
       }
     },
     onSettings() {

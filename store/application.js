@@ -916,6 +916,10 @@ const actions = {
   },
   async withdraw({ state, rootState, dispatch, getters }, { note }) {
     try {
+      // only a note whose proof prepareWithdraw made (never an empty or other note)
+      if (!note || !state.notes[note]) {
+        throw new Error(this.app.i18n.t('internalError'))
+      }
       const [, currency, amount, netId] = note.split('-')
       const config = networkConfig[`netId${netId}`]
       const { proof, args } = state.notes[note]

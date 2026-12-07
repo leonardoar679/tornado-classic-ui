@@ -7,7 +7,14 @@
     <div class="note" data-test="withdrawal_confirmation_text">
       {{ $t('yourZkSnarkProofHasBeenSuccesfullyGenerated') }}
     </div>
-    <o-button variant="primary" expanded data-test="withdrawal_confirm_button" @click="_sendWithdraw">
+    <o-button
+      variant="primary"
+      expanded
+      :loading="isSending"
+      :disabled="isSending"
+      data-test="withdrawal_confirm_button"
+      @click="_sendWithdraw"
+    >
       {{ $t('confirm') }}
     </o-button>
   </div>
@@ -27,6 +34,9 @@ export default {
     }
   },
   emits: ['close'],
+  data() {
+    return { isSending: false }
+  },
   computed: {
     withdrawalMethod() {
       if (this.withdrawType === 'wallet') {
@@ -38,6 +48,11 @@ export default {
   },
   methods: {
     async _sendWithdraw() {
+      // a second click while sending would submit the same withdrawal again
+      if (this.isSending) {
+        return
+      }
+      this.isSending = true
       this.$store.dispatch('loading/enable', { message: this.$t('preparingTransactionData') })
 
       try {

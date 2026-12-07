@@ -414,6 +414,11 @@ export const actions = {
     }
   },
   async relayTornadoWithdraw({ state, commit, dispatch, rootState }, { note }) {
+    // only a note whose proof prepareWithdraw made: an empty note (a stale second
+    // confirmation) used to fail here with "Cannot read properties of undefined (reading 'slice')"
+    if (!note || !rootState.application.notes[note]) {
+      throw new Error(this.app.i18n.t('internalError'))
+    }
     const { currency, netId, amount, commitmentHex } = parseNote(note)
 
     const config = networkConfig[`netId${netId}`]
