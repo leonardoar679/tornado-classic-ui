@@ -3,9 +3,14 @@ import { download } from '@/store/snark.js'
 import networkConfig from '@/networkConfig.js'
 import InstanceABI from '@/abis/Instance.abi.json'
 import { CONTRACT_INSTANCES, eventsType } from '@/constants/index.js'
-import { sleep, formatEvents, capitalizeFirstLetter } from '@/utils/index.js'
+import { sleep, formatEvents, capitalizeFirstLetter, findDepositGaps } from '@/utils/index.js'
 import { getIndexedDB } from '@/services/idb.js'
 import { createWeb3 } from '@/utils/web3.js'
+
+// eth_getLogs span the app uses with public RPCs, and the largest hole it repairs (bigger
+// ones mean the source is down, not a few skipped blocks)
+const GAP_BLOCK_RANGE = 4950
+const MAX_GAP_BLOCKS = 1000000
 
 class EventService {
   constructor({ netId, amount, currency, factoryMethods }) {
@@ -72,12 +77,17 @@ class EventService {
       graphMethod: `getAll${capitalizeFirstLetter(type)}s`
     })
 
-    const allEvents = [].concat(savedEvents?.events || [], newEvents?.events || []).sort((a, b) => {
+    let allEvents = [].concat(savedEvents?.events || [], newEvents?.events || []).sort((a, b) => {
       if (a.leafIndex && b.leafIndex) {
         return Number(a.leafIndex) - Number(b.leafIndex)
       }
       return Number(a.blockNumber) - Number(b.blockNumber)
     })
+
+    let repaired = []
+    if (this.getInstanceName(type).startsWith('deposits_')) {
+      ;({ events: allEvents, added: repaired } = await this.fillDepositGaps(allEvents))
+    }
 
     if (!allEvents.length) {
       return { events: [], lastBlock: savedEvents?.lastBlock || fromBlock - 1 }
@@ -88,7 +98,7 @@ class EventService {
     // Events already in IndexedDB don't need rewriting: re-putting ~75k events on
     // every sync cost tens of seconds per lookup. A set from the bundled cache
     // (or nothing) is written in full once.
-    const eventsToSave = savedEvents?.fromDB ? newEvents?.events || [] : allEvents
+    const eventsToSave = savedEvents?.fromDB ? [...(newEvents?.events || []), ...repaired] : allEvents
 
     // Await so the next lookup reads the fresh set from IndexedDB instead of
     // re-downloading the bundled cache and re-paging the Graph.
@@ -97,6 +107,47 @@ class EventService {
     return {
       events: allEvents,
       lastBlock
+    }
+  }
+  /**
+   * Re-reads from the RPC the blocks where deposits are missing (leaf indexes skip). The
+   * Graph can miss events: its BSC subgraph lacks deposits from blocks ~53.09M-53.16M, and
+   * without them no proof from those pools matches a root the contract knows.
+   * @returns {Promise<{ events: object[], added: object[] }>}
+   */
+  async fillDepositGaps(events) {
+    const { deployedBlock } = networkConfig[`netId${this.netId}`]
+    const gaps = findDepositGaps(events, { deployedBlock }).filter(
+      ({ fromBlock, toBlock }) => toBlock - fromBlock <= MAX_GAP_BLOCKS
+    )
+    if (!gaps.length) {
+      return { events, added: [] }
+    }
+    const byIndex = new Map(events.map((event) => [Number(event.leafIndex), event]))
+    const added = []
+    for (const { fromBlock, toBlock } of gaps) {
+      for (let from = fromBlock; from <= toBlock; from += GAP_BLOCK_RANGE) {
+        const part = await this.getEventsPartFromRpc({
+          fromBlock: from,
+          toBlock: Math.min(from + GAP_BLOCK_RANGE - 1, toBlock),
+          type: eventsType.DEPOSIT
+        })
+        for (const event of part?.events || []) {
+          if (!byIndex.has(Number(event.leafIndex))) {
+            byIndex.set(Number(event.leafIndex), event)
+            added.push(event)
+          }
+        }
+      }
+    }
+    if (added.length) {
+      console.warn(
+        `Recovered ${added.length} deposit events the indexer missed (${this.currency} ${this.amount})`
+      )
+    }
+    return {
+      events: [...byIndex.values()].sort((a, b) => Number(a.leafIndex) - Number(b.leafIndex)),
+      added
     }
   }
   async findEvent({ eventName, eventToFind, type }) {
